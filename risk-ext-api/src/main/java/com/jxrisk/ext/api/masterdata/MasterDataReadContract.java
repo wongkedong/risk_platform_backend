@@ -38,4 +38,12 @@ public interface MasterDataReadContract {
      * Finds benchmark scheme summaries by scheme IDs.
      */
     List<BenchmarkSummary> findBenchmarksByCodes(Collection<String> schemeIds);
+
+    /**
+     * Finds portfolio summaries matching the given criteria. The default implementation is
+     * backwards compatible and returns an empty list for implementations without support.
+     */
+    default List<PortfolioSummary> findPortfoliosByCriteria(PortfolioQueryCriteria criteria) {
+        return List.of();
+    }
 }

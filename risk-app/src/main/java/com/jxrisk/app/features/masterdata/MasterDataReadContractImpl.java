@@ -10,6 +10,7 @@ import com.jxrisk.ext.api.masterdata.BenchmarkSummary;
 import com.jxrisk.ext.api.masterdata.ClassNodeView;
 import com.jxrisk.ext.api.masterdata.LabelView;
 import com.jxrisk.ext.api.masterdata.MasterDataReadContract;
+import com.jxrisk.ext.api.masterdata.PortfolioQueryCriteria;
 import com.jxrisk.ext.api.masterdata.PortfolioSummary;
 import org.springframework.stereotype.Component;
 
@@ -83,6 +84,14 @@ public class MasterDataReadContractImpl implements MasterDataReadContract {
                     row.dateDim()));
         }
         return List.copyOf(views);
+    }
+
+    @Override
+    public List<PortfolioSummary> findPortfoliosByCriteria(PortfolioQueryCriteria criteria) {
+        if (criteria == null) {
+            return List.of();
+        }
+        return portfolioService.findSummaries(criteria);
     }
 
     @Override

@@ -14,6 +14,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.authorization.AuthorizationDecision;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Stateless Spring Security 6 filter chain. Only the auth whitelist, actuator health,
@@ -53,6 +55,11 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_PATHS).permitAll()
+                        // /interf/risk/** is never a public whitelist: requests must carry the
+                        // three API signature headers and are cryptographically verified by
+                        // ApiSignatureVerifier before any business handling.
+                        .requestMatchers("/interf/risk/**").access((authentication, context) ->
+                                new AuthorizationDecision(hasRiskSignatureHeaders(context.getRequest())))
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, ex1) ->
@@ -63,5 +70,18 @@ public class SecurityConfig {
                                         ErrorCode.FORBIDDEN, "无权限访问该资源", request)))
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    private static boolean hasRiskSignatureHeaders(HttpServletRequest request) {
+        if (request == null) {
+            return false;
+        }
+        return notBlank(request.getHeader("X-Api-Key"))
+                && notBlank(request.getHeader("X-Timestamp"))
+                && notBlank(request.getHeader("X-Signature"));
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
     }
 }

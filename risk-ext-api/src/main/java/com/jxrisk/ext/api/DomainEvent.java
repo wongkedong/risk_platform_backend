@@ -42,4 +42,8 @@ public record DomainEvent(
 
     public static final String EVENT_ETL_PLUGIN_LOAD = "ETL_PLUGIN_LOAD";
     public static final String EVENT_BATCH_PLATFORM_DATE = "BATCH_PLATFORM_DATE";
+    public static final String EVENT_MONITORING_RULE_CHANGED = "MONITORING_RULE_CHANGED";
+    public static final String EVENT_SPECIFIC_ASSET_CHANGED = "SPECIFIC_ASSET_CHANGED";
+    public static final String EVENT_FIVELEVEL_CHANGED = "FIVELEVEL_CHANGED";
+    public static final String EVENT_THREELIST_CHANGED = "THREELIST_CHANGED";
 }

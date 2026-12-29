@@ -6,6 +6,7 @@ import com.jxrisk.ext.api.DomainEvent;
 import com.jxrisk.ext.api.EntityDeleteGuardExt;
 import com.jxrisk.ext.api.ErrorCode;
 import com.jxrisk.ext.api.PageResult;
+import com.jxrisk.ext.api.masterdata.PortfolioQueryCriteria;
 import com.jxrisk.ext.api.masterdata.PortfolioSummary;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -153,6 +154,74 @@ public class PortfolioService {
                     effectiveDate));
         }
         return List.copyOf(summaries);
+    }
+
+    public List<PortfolioSummary> findSummaries(PortfolioQueryCriteria criteria) {
+        if (criteria == null) {
+            return List.of();
+        }
+        LocalDate effectiveDate = criteria.bizDate() == null ? LocalDate.now() : criteria.bizDate();
+        String keyword = criteria.keyword() == null || criteria.keyword().isBlank()
+                ? null : criteria.keyword().trim();
+        List<PortfolioRepository.PortfolioRow> rows =
+                portfolioRepository.findPage(keyword, effectiveDate, 0, 2000);
+        List<PortfolioSummary> summaries = new ArrayList<>();
+        for (PortfolioRepository.PortfolioRow row : rows) {
+            if (!matchesCriteria(row, criteria)) {
+                continue;
+            }
+            summaries.add(new PortfolioSummary(
+                    row.portId(),
+                    row.portName(),
+                    row.portType(),
+                    row.managers(),
+                    row.riskLevel(),
+                    row.agency(),
+                    row.saleArea(),
+                    row.assistManagers(),
+                    row.startDate(),
+                    row.endDate(),
+                    effectiveDate));
+        }
+        return List.copyOf(summaries);
+    }
+
+    private static boolean matchesCriteria(PortfolioRepository.PortfolioRow row,
+                                           PortfolioQueryCriteria criteria) {
+        if (criteria.portId() != null && !criteria.portId().isBlank()
+                && !criteria.portId().trim().equals(row.portId())) {
+            return false;
+        }
+        if (criteria.portIds() != null && !criteria.portIds().isEmpty()
+                && criteria.portIds().stream().noneMatch(id -> id != null && id.trim().equals(row.portId()))) {
+            return false;
+        }
+        if (criteria.portType() != null && !criteria.portType().isBlank()
+                && !criteria.portType().trim().equals(row.portType())) {
+            return false;
+        }
+        if (criteria.riskLevel() != null && !criteria.riskLevel().isBlank()
+                && !criteria.riskLevel().trim().equals(row.riskLevel())) {
+            return false;
+        }
+        if (criteria.managerName() != null && !criteria.managerName().isBlank()
+                && (row.managers() == null || !row.managers().contains(criteria.managerName().trim()))) {
+            return false;
+        }
+        if (criteria.agency() != null && !criteria.agency().isBlank()
+                && (row.agency() == null || row.agency().stream()
+                .noneMatch(item -> item != null && item.contains(criteria.agency().trim())))) {
+            return false;
+        }
+        if (criteria.startDate() != null && row.endDate() != null
+                && row.endDate().isBefore(criteria.startDate())) {
+            return false;
+        }
+        if (criteria.endDate() != null && row.startDate() != null
+                && row.startDate().isAfter(criteria.endDate())) {
+            return false;
+        }
+        return true;
     }
 
     private PortfolioRepository.PortfolioRow requirePortfolio(String portId, LocalDate bizDate) {

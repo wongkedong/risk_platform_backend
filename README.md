@@ -15,7 +15,7 @@ risk-platform-backend/
 │  │  ├─ platform/               # auth、rbac、org、dict、bizdate、preference、download、cache、config、web、export、event
 │  │  ├─ datamid/                # datasource、model、etl、plugin、queue、security、api
 │  │  ├─ acl/                    # task、fin、batch、callback、inbound、log、api
-│  │  └─ features/               # 垂直切片：masterdata（主数据域）、integration（集成与导入导出域）
+│  │  └─ features/               # 垂直切片：masterdata（主数据域）、integration（集成与导入导出域）、monitoring（风险监控域）、fivelevel（五级分类域）、threelist（三单管理域）
 │  └─ src/main/resources/
 │     ├─ application.yml
 │     └─ db/                     # Flyway 基线脚本与 phase2_task1_auth_seed.sql
@@ -117,6 +117,11 @@ java -Dloader.path=./ext -jar risk-app/target/risk-app-1.0.0-SNAPSHOT.jar \
 | `features.masterdata.enabled` | `FEATURES_MASTERDATA_ENABLED` | `true` | 主数据域垂直切片开关（必开 SSOT，注册 `masterdata` capability） |
 | `features.integration.enabled` | `FEATURES_INTEGRATION_ENABLED` | `true` | 集成域垂直切片开关（关闭时 `integration` Bean/路由不注册，capabilities 不返回） |
 | `features.integration.import.max-file-size-bytes` | `FEATURE_INTEGRATION_IMPORT_MAX_FILE_SIZE_BYTES` | `10485760` | 组合导入 Excel 单文件大小上限（字节） |
+| `features.integration.risk-inbound.api-secret` | `RISK_INBOUND_API_SECRET` | 空 | `/interf/risk/**` 入站 API 签名密钥（HMAC-SHA256，部署环境必须注入） |
+| `features.integration.risk-inbound.replay-window` | — | `5m` | `/interf/risk/**` 入站签名时间戳防重放窗口（默认 ±5 分钟） |
+| `features.monitoring.enabled` | `FEATURES_MONITORING_ENABLED` | `true` | 风险监控域垂直切片开关（关闭时配置/运行期 Bean、路由、守卫与首页卡片不注册） |
+| `features.fivelevel.enabled` | `FEATURES_FIVELEVEL_ENABLED` | `true` | 五级分类域垂直切片开关（关闭时 Bean、路由、守卫与首页卡片不注册） |
+| `features.threelist.enabled` | `FEATURES_THREELIST_ENABLED` | `true` | 三单管理域垂直切片开关（关闭时 Bean、路由、守卫与首页卡片不注册） |
 | `acl.fin.online.nodes` / `acl.fin.heavy.nodes` | 通过配置文件/外部化配置注入 | 空列表 | 算法服务在线/重型节点 |
 | `acl.batch.base-url` | — | `http://127.0.0.1:8214` | 批处理服务地址 |
 | `acl.callback.hmac-secret` | `ACL_CALLBACK_HMAC_SECRET` | 空 | 批处理回调 HMAC 密钥（部署环境注入） |
@@ -149,6 +154,7 @@ java -Dloader.path=./ext -jar risk-app/target/risk-app-1.0.0-SNAPSHOT.jar \
 - `risk-app` 使用 Spring Boot `PropertiesLauncher` 打包，`-Dloader.path=./ext` 会加载 `./ext/*.jar` 中通过 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 注册的自动配置；移除 `./ext` 下 JAR 后主程序仍可零报错启动。
 - 冒烟样板 `tools/ext-smoke-sample` 注册 `FeatureModuleDescriptor(moduleId="cust-smoke")`、覆盖 `DashboardWidgetExt` 并挂载 `GET /api/v1/ext/smoke/ping`；加载后 `GET /api/v1/platform/capabilities` 会自动多出 `cust-smoke` 模块。
 - 自定义认证提供方：在 `./ext` 外挂包中注册 `@Primary` 的 `AuthProviderExt` Bean，即可接管登录认证（如行内 SSO/IAM），无需修改主干；默认实现为 `DefaultDbAuthProvider`（BCrypt 校验 `sys_users`）。
+- 外部风险推送扩展 `ExternalRiskPushExt`（`risk-ext-api`）：定义 `providerId()`、`order()`、`enabled()`、`supports(DomainEvent)` 与 `onRiskEvent(DomainEvent)`。客户自研的 `zgrisk` 等推送实现放入 `./ext/` 外挂 JAR，通过 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 注册为 Bean 即可；主干不包含任何客户专属 HTTP 推送代码。`EVENT_FIVELEVEL_CHANGED`、`EVENT_THREELIST_CHANGED` 等事件在业务事务 `AFTER_COMMIT` 后由 `ExternalRiskPushDispatcher` 按 `order` 依次分发。
 
 ```bash
 cd F:\company\risk-platform-backend
@@ -201,7 +207,47 @@ curl -s http://127.0.0.1:18080/api/v1/platform/capabilities
 - `tag_international_business`
 - `ptl_portfolio_authority`
 
-## 7. 验收测试命令
+Phase 3B 继续跳过以下基线缺失表（对应子接口标注 `[待核实表归属]`，未编造字段）：
+
+- `rsk_event_para_rel`
+- `tag_risk_manager_feedback_his`
+
+五级分类字典表 `ptl_fiveclass_dictcod` / `ptl_fiveclass_dictlis` 不纳入 Flyway 建表，统一走 Phase 2 `UnifiedDictService`。
+
+## 7. Phase 3B 垂直切片（monitoring / fivelevel / threelist）
+
+### 7.1 三个独立可开关切片
+
+| 切片 | 开关 | 核心能力 | 主要接口前缀 |
+| :--- | :--- | :--- | :--- |
+| `features/monitoring` | `features.monitoring.enabled` | 指标定义、指标参数（MySQL SSOT）、可视化配置、组合监控点/产品包、自动关联、个性化条件、特定资产分类；概览/趋势、风险分析、整改跟踪、监控日志 | `/api/v1/monitoring/config/**`、`/api/v1/monitoring/runtime/**` |
+| `features/fivelevel` | `features.fivelevel.enabled` | 五级分类查询、单条/批量确认、历史批次快照（`tag_five_classify_his`）、风险日志、字典查询、异步导出；通过 `MasterDataAssetCommand` 回写资产属性，严禁直写 `dwd_ast_info` | `/api/v1/fivelevel/**` |
+| `features/threelist` | `features.threelist.enabled` | 三单汇总（`tag_three_summary`，保留 `CUSTER_NAME`、`AMOUNT_CHANGE` 非空约束）、三单明细（`tag_three_list`，保留 `LAST_PERIOD_BANLANCE`）、批次折叠切换（`tag_three_batch`，`ORDER BY IS_VALID`）、部门责任人、风险日志（`RISK_TYPE=0/1` 补齐另一侧 `'0'`）、异步导出 | `/api/v1/threelist/**` |
+
+- 三个切片均注册 `FeatureModuleDescriptor` 并受开关控制；关闭时对应 Bean、REST 路由、`EntityDeleteGuardExt` 删除守卫、`DashboardWidgetExt` 首页卡片（`monitoring-overview`、`fivelevel-summary`、`threelist-summary`）全部不注册，`/api/v1/platform/capabilities` 不返回该模块。
+- 切片之间严格隔离：仅允许通过 `risk-ext-api` 契约与 `DomainEvent` 协作，禁止直接依赖对方内部类或 Repository；配置变更事务提交后发布域事件触发 L1 精准缓存失效。
+- 删除守卫：主数据组合/标的被监控规则、五级分类或三单明细引用时，`EntityDeleteGuardExt` 拦截删除并由主数据服务返回错误码 `61001`（HTTP 409）。
+- 五级分类字典统一切换为 Phase 2 `UnifiedDictService`；`li_specific_asset_type` 以 MySQL（18 列，PK `SPECIFIC_ID`）为唯一写主权（SSOT），事务提交后由 `AFTER_COMMIT` 领域事件监听器调用 `ClickHouseCollapseWriter` 折叠同步至 ClickHouse（19 列 `CollapsingMergeTree(_sign)`），回滚事务不同步。
+
+### 7.2 `/interf/risk` 入站 API 签名鉴权
+
+- 老系统免鉴权白名单已彻底废除，`/interf/risk/**` 不再放行无签名请求，必须携带以下请求头：
+  - `X-Api-Key`：调用方标识（配置 `features.integration.risk-inbound.api-key` 时强制匹配）；
+  - `X-Timestamp`：Unix 秒或毫秒时间戳，须在 `features.integration.risk-inbound.replay-window`（默认 ±5 分钟）内；
+  - `X-Signature`：`HMAC-SHA256(secret, timestamp + "." + rawBody)` 的十六进制串（可带 `sha256=` 前缀）。
+- 密钥通过 `features.integration.risk-inbound.api-secret` / `RISK_INBOUND_API_SECRET` 注入；验签失败统一返回 HTTP 401 + `ApiResponse(code="70001")`。请在部署环境配置强随机密钥，严禁使用空密钥或默认值。
+
+### 7.3 外部风险推送（`ExternalRiskPushExt` 外挂指南）
+
+1. 在客户外挂工程中引入 `risk-ext-api` 依赖，实现 `com.jxrisk.ext.api.ExternalRiskPushExt` 接口（`providerId`、`order`、`enabled`、`supports`、`onRiskEvent`）。
+2. 在实现类上添加 Spring 配置并按需注册 Bean，将外挂工程打包为 JAR 放入 `./ext/`，确保包含 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 自动配置入口。
+3. 使用 `-Dloader.path=./ext` 启动 `risk-app`。五级分类确认/批量变更、三单变更等事务提交后发布 `DomainEvent`（如 `EVENT_FIVELEVEL_CHANGED`、`EVENT_THREELIST_CHANGED`、`EVENT_SPECIFIC_ASSET_CHANGED`），平台在 `AFTER_COMMIT` 后分发给所有 `enabled()` 且 `supports(event)` 的外挂实现；事务回滚不会触发推送。
+
+### 7.4 跳过的基线缺失表
+
+Phase 3B 跳过 `rsk_event_para_rel`、`tag_risk_manager_feedback_his`（`[待核实表归属]`）；`ptl_fiveclass_dictcod` / `ptl_fiveclass_dictlis` 不纳入 Flyway，五级分类字典统一走 `UnifiedDictService`。
+
+## 8. 验收测试命令
 
 ```bash
 cd F:\company\risk-platform-backend

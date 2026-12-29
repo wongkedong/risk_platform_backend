@@ -61,7 +61,12 @@ import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                "features.monitoring.enabled=false",
+                "features.fivelevel.enabled=false",
+                "features.threelist.enabled=false"
+        })
 @Import(MasterDataCoreEntitiesTest.ClickHouseTestConfig.class)
 class MasterDataCoreEntitiesTest {
 

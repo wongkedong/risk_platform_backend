@@ -77,8 +77,15 @@ platform:
 features:
   masterdata:
     enabled: true
+  monitoring:
+    enabled: true
+  fivelevel:
+    enabled: true
   integration:
     enabled: true
+    risk-inbound:
+      api-secret: ${RISK_INBOUND_API_SECRET:}
+      replay-window: 5m
     import:
       max-file-size-bytes: ${FEATURE_INTEGRATION_IMPORT_MAX_FILE_SIZE_BYTES:10485760}
 

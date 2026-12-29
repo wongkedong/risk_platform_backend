@@ -148,13 +148,39 @@ public class AssetRepository {
 
     private void write(DataSourceDialectSpi.BatchWritePlan.WriteOperation operation,
                        Map<String, Object> values) {
+        write(WRITE_COLUMNS, operation, values);
+    }
+
+    private void write(List<String> columns,
+                       DataSourceDialectSpi.BatchWritePlan.WriteOperation operation,
+                       Map<String, Object> values) {
         DataSourceDialectSpi.BatchWritePlan plan = new DataSourceDialectSpi.BatchWritePlan(
-                TABLE, KEY_COLUMNS, WRITE_COLUMNS, List.of(values), operation, 1, true);
+                TABLE, KEY_COLUMNS, columns, List.of(values), operation, 1, true);
         DataSourceDialectSpi.BatchWriteResult result = collapseWriter.write(plan);
         if (result == null || !result.committed()) {
             throw new PlatformException(ErrorCode.SYSTEM_ERROR,
                     "标的写入失败: " + (result == null ? "无返回" : result.errorMessage()));
         }
+    }
+
+    /**
+     * Writes five-level classification attributes back to an existing asset row while
+     * preserving all standard columns. Only called through the master-data command contract.
+     */
+    public void updateFiveLevelAttributes(String secId, LocalDate bizDate,
+                                          String fiveLevelCode, String assetRiskLvlCode,
+                                          String operator) {
+        AssetRow existing = findById(secId, bizDate);
+        if (existing == null) {
+            throw new PlatformException(ErrorCode.INVALID_PARAMETER, "标的不存在: " + secId);
+        }
+        Map<String, Object> values = toPlanRow(existing, operator, false);
+        values.put("G06_TYPE5", fiveLevelCode);
+        values.put("ASET_RISK_LVL_CODE", assetRiskLvlCode);
+        List<String> columns = new ArrayList<>(WRITE_COLUMNS);
+        columns.add("G06_TYPE5");
+        columns.add("ASET_RISK_LVL_CODE");
+        write(columns, DataSourceDialectSpi.BatchWritePlan.WriteOperation.UPDATE, values);
     }
 
     Map<String, Object> toPlanRow(AssetRow row, String operator, boolean creating) {
