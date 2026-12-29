@@ -12,9 +12,10 @@ risk-platform-backend/
 ├─ risk-ext-api/                 # 核心模块 3：客户扩展点 SPI、ApiResponse、ErrorCode、领域事件
 ├─ risk-app/                     # 核心模块 4：Spring Boot 可执行应用（含 platform / datamid / acl）
 │  ├─ src/main/java/com/jxrisk/app/
-│  │  ├─ platform/               # auth、rbac、org、dict、bizdate、preference、download、cache、config、web
+│  │  ├─ platform/               # auth、rbac、org、dict、bizdate、preference、download、cache、config、web、export、event
 │  │  ├─ datamid/                # datasource、model、etl、plugin、queue、security、api
-│  │  └─ acl/                    # task、fin、batch、callback、inbound、log、api
+│  │  ├─ acl/                    # task、fin、batch、callback、inbound、log、api
+│  │  └─ features/               # 垂直切片：masterdata（主数据域）、integration（集成与导入导出域）
 │  └─ src/main/resources/
 │     ├─ application.yml
 │     └─ db/                     # Flyway 基线脚本与 phase2_task1_auth_seed.sql
@@ -107,6 +108,15 @@ java -Dloader.path=./ext -jar risk-app/target/risk-app-1.0.0-SNAPSHOT.jar \
 | `platform.security.captcha.length` | `PLATFORM_CAPTCHA_LENGTH` | `4` | 验证码长度 |
 | `platform.security.lock.max-failures` | `PLATFORM_LOCK_MAX_FAILURES` | `5` | 连续失败锁定阈值 |
 | `platform.security.lock.lock-duration` | `PLATFORM_LOCK_DURATION` | `30m` | 账号锁定时间 |
+| `platform.clickhouse.enabled` | `PLATFORM_CLICKHOUSE_ENABLED` | `true` | 主应用 ClickHouse 数据源装配开关（`ClickHouseDataSource`） |
+| `platform.clickhouse.jdbc-url` | `PLATFORM_CLICKHOUSE_JDBC_URL` | `jdbc:ch://127.0.0.1:8123/chdb` | 主应用 ClickHouse JDBC 地址（双库显式绑定，MySQL 仍为 `@Primary`） |
+| `platform.clickhouse.username` / `password` | `PLATFORM_CLICKHOUSE_USERNAME` / `PLATFORM_CLICKHOUSE_PASSWORD` | `default` / 空 | ClickHouse 账号与口令（口令由环境注入） |
+| `platform.clickhouse.max-pool-size` | `PLATFORM_CLICKHOUSE_MAX_POOL_SIZE` | `4` | ClickHouse 连接池上限（懒建连，不阻塞启动） |
+| `platform.clickhouse.connection-timeout-ms` | `PLATFORM_CLICKHOUSE_CONNECTION_TIMEOUT_MS` | `5000` | ClickHouse 连接超时毫秒数 |
+| `platform.clickhouse.cluster-enabled` / `cluster-name` | `PLATFORM_CLICKHOUSE_CLUSTER_ENABLED` / `PLATFORM_CLICKHOUSE_CLUSTER_NAME` | `false` / 空 | ClickHouse 集群开关与集群名（透传给折叠写入器） |
+| `features.masterdata.enabled` | `FEATURES_MASTERDATA_ENABLED` | `true` | 主数据域垂直切片开关（必开 SSOT，注册 `masterdata` capability） |
+| `features.integration.enabled` | `FEATURES_INTEGRATION_ENABLED` | `true` | 集成域垂直切片开关（关闭时 `integration` Bean/路由不注册，capabilities 不返回） |
+| `features.integration.import.max-file-size-bytes` | `FEATURE_INTEGRATION_IMPORT_MAX_FILE_SIZE_BYTES` | `10485760` | 组合导入 Excel 单文件大小上限（字节） |
 | `acl.fin.online.nodes` / `acl.fin.heavy.nodes` | 通过配置文件/外部化配置注入 | 空列表 | 算法服务在线/重型节点 |
 | `acl.batch.base-url` | — | `http://127.0.0.1:8214` | 批处理服务地址 |
 | `acl.callback.hmac-secret` | `ACL_CALLBACK_HMAC_SECRET` | 空 | 批处理回调 HMAC 密钥（部署环境注入） |
@@ -157,10 +167,41 @@ curl -s http://127.0.0.1:18080/api/v1/platform/capabilities
 ### 5.3 架构门禁与防回归
 
 - 父 POM `maven-enforcer-plugin` 禁止 Dubbo、Hazelcast、Ehcache、Eureka、Nacos、Quartz、system scope 及旧包名依赖。
-- `risk-app/src/test/java/com/jxrisk/app/ArchitectureGatesTest.java` 强制：`datamid-spi` 纯净性（仅 JDK/SLF4J 与自身、无 SQL 类型/框架注解、无禁用金融业务词）、`datamid-plugins` 不依赖 Spring/旧包名、仓库源码不出现旧包名引用、`platform`/`datamid`/`acl` 单向依赖、Spring Modulith 无模块环。
+- `risk-app/src/test/java/com/jxrisk/app/ArchitectureGatesTest.java` 强制：`datamid-spi` 纯净性（仅 JDK/SLF4J 与自身、无 SQL 类型/框架注解、无禁用金融业务词）、`datamid-plugins` 不依赖 Spring/旧包名、仓库源码不出现旧包名引用、`platform`/`datamid`/`acl` 单向依赖、Spring Modulith 无模块环、`features/masterdata` 不依赖 `features/integration` 或下游业务域、`features/integration` 不直写 `dwd_ptl_info`/`dwd_ast_info`。
 - 严禁重新引入旧系统认证/会话兼容组件，服务端身份不得读取请求参数中的 `curUser`。
 
-## 6. 验收测试命令
+## 6. Phase 3A 垂直切片（masterdata / integration）
+
+### 6.1 切片目录与开关
+
+- `features/masterdata/`（必开，`features.masterdata.enabled=true`）：组合 `portfolio`、标的 `asset`、分类 `classinfo`、标签 `label`、基准/卡片配置 `config`、曲线与衍生品 `market`、牵头人 `leadperson`；统一对外暴露 `/api/v1/md/**` 与只读契约 `MasterDataReadContract`。删除组合/标的/分类节点/标签依次调用所有 `EntityDeleteGuardExt`，任一拦截返回错误码 `61001`（HTTP 409）。
+- `features/integration/`（可开关，`features.integration.enabled=true|false`）：`portimport` 组合导入（强制调用 `masterdata` 写入命令，禁止直写 `dwd_ptl_info`）、`export` 统一异步导出（`/api/v1/integration/exports/py|itb` + `export_task` 队列）；关闭时全部 Bean 与路由不注册。
+- 预留开关命名：`features.monitoring.enabled`、`features.fivelevel.enabled`、`features.threelist.enabled`、`features.performance.enabled`、`features.stresstest.enabled`（Phase 3B/3C/3D）。
+
+### 6.2 双库数据源（`ClickHouseDataSource`）
+
+- 主应用新增 `platform/config/ClickHouseDataSource.java`，显式装配 `clickHouseDataSource`（`HikariDataSource`）、`clickHouseJdbcTemplate`、`clickHouseCollapseWriter`（`ClickHouseCollapseWriter`）三个 Bean；MySQL 平台数据源保持 `@Primary`。
+- 所有跨库 Repository 必须通过 `@Qualifier` 显式选择 MySQL 或 `clickHouseDataSource`，严禁隐式路由；ClickHouse 写入统一走 `clickHouseCollapseWriter`（自动探测 `system.tables.partition_key`，空分区不拼 `PARTITION`）。
+- 配置前缀 `platform.clickhouse.*`（见第 4 节配置表）。
+
+### 6.3 公共导出与领域事件
+
+- `platform/export/StreamExportWriter`：流式 CSV/XLSX 导出公共工具，CSV 单元格自动经 `sanitizeCsvCell` 防护公式注入（`=`、`+`、`-`、`@`、`\t`、`\r` 前置单引号），XLSX 仅写纯文本单元格。
+  ```java
+  StreamExportWriter.writeCsv(out, headers, rows, true);
+  StreamExportWriter.writeXlsx(out, "sheet", headers, rows);
+  ```
+- `platform/event/DomainEventPublisher.publishAfterCommit(DomainEvent)`：在事务提交后发布领域事件；`CacheInvalidationEventListener` 使用 `@TransactionalEventListener(phase = AFTER_COMMIT, fallbackExecution = true)` 桥接 `CacheInvalidationService`，按 `affectedBizDates`/`affectedResources` 精准失效 L1 缓存并写失效审计日志。无活动事务时同步执行。
+
+### 6.4 已知跳过表清单（`[待核实表归属]`）
+
+以下 3 张表在 MySQL 与 ClickHouse 基线中均不存在 DDL，Phase 3A 跳过对应子接口与 SQL，未编造字段：
+
+- `dwd_ind_label_cfg`
+- `tag_international_business`
+- `ptl_portfolio_authority`
+
+## 7. 验收测试命令
 
 ```bash
 cd F:\company\risk-platform-backend

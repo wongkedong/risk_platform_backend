@@ -71,6 +71,7 @@ public class GlobalExceptionHandler {
                     UNSUPPORTED_DIALECT, MODEL_CYCLE_DETECTED, PASSWORD_REUSE -> HttpStatus.BAD_REQUEST;
             case UNAUTHENTICATED, TOKEN_INVALID -> HttpStatus.UNAUTHORIZED;
             case FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case ENTITY_DELETE_BLOCKED -> HttpStatus.CONFLICT;
             case ACCOUNT_LOCKED -> HttpStatus.LOCKED;
             case CACHE_DEGRADED -> HttpStatus.SERVICE_UNAVAILABLE;
             case FIN_TIMEOUT, BATCH_POLL_TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;

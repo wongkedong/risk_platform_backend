@@ -3,9 +3,11 @@ package com.jxrisk.app.platform.config;
 import com.jxrisk.ext.api.FeatureModuleDescriptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import javax.sql.DataSource;
 import java.util.List;
 
 /**
@@ -33,6 +35,17 @@ public class PlatformModuleConfiguration {
         return new FeatureModuleDescriptor(
                 "risk-ext-api", "Risk Extension API", "1.0.0",
                 List.of("platform-core"), true);
+    }
+
+    /**
+     * Exposes the existing MySQL platform pool as the single {@code @Primary} DataSource bean,
+     * keeping unqualified {@code DataSource} injection deterministic now that the explicit
+     * ClickHouse data source is registered as a second pool.
+     */
+    @Bean(name = "platformMysqlDataSource")
+    @Primary
+    public DataSource platformMysqlDataSource(PlatformDataSource platformDataSource) {
+        return platformDataSource.dataSource();
     }
 
     /**
