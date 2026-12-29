@@ -1,0 +1,10 @@
+{
+  "columns": [
+    {"name": "PORT_ID", "category": "ID", "logicalType": "VARCHAR"},
+    {"name": "DATA_DATE", "category": "DATE", "logicalType": "DATE", "datePatterns": ["yyyy-MM-dd", "yyyyMMdd"]},
+    {"name": "SCENE_ID", "category": "STRING", "logicalType": "VARCHAR"},
+    {"name": "IND_CODE", "category": "STRING", "logicalType": "VARCHAR"},
+    {"name": "IND_VALUE", "category": "RISK_METRIC", "logicalType": "DECIMAL", "outputScale": 6},
+    {"name": "EXE_STATUS", "category": "STRING", "logicalType": "VARCHAR"}
+  ]
+}

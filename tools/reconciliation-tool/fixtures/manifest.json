@@ -1,0 +1,75 @@
+{
+  "version": "1.0",
+  "timezone": "Asia/Shanghai",
+  "maxTailRatio": 0.001,
+  "maxTailRows": 20,
+  "approvedKnownBugs": [],
+  "cases": [
+    {
+      "caseId": "SAMPLE-A-DWD-AST-INFO",
+      "sampleType": "ADAPTER",
+      "title": "样本 A：DWD_AST_INFO ETL 输出逐行对账",
+      "oldFile": "sample-a/old.csv",
+      "newFile": "sample-a/new.csv",
+      "schemaFile": "schemas/sample-a.schema.json",
+      "dataFormat": "CSV",
+      "keyColumns": ["SEC_ID", "VDATE"],
+      "compareMode": "SET",
+      "ignoreColumns": []
+    },
+    {
+      "caseId": "SAMPLE-B-LIQ-ASSET-RATIO",
+      "sampleType": "SQL_MODEL",
+      "title": "样本 B：liq_asset_ratio_ptl_md 流动性资产占比模型对账",
+      "oldFile": "sample-b/old.json",
+      "newFile": "sample-b/new.json",
+      "schemaFile": "schemas/sample-b.schema.json",
+      "dataFormat": "JSON",
+      "keyColumns": ["PORT_ID", "SEC_TAG"],
+      "compareMode": "SET",
+      "ignoreColumns": []
+    },
+    {
+      "caseId": "SAMPLE-C-PRM-ST-0004-RAW",
+      "sampleType": "FIN_QUERY",
+      "title": "样本 C：PRM_ST_0004_FXYZ_API 原始返回层（元/小数比率）",
+      "oldFile": "sample-c/raw-old.json",
+      "newFile": "sample-c/raw-new.json",
+      "schemaFile": "schemas/sample-c-raw.schema.json",
+      "dataFormat": "JSON",
+      "keyColumns": ["PORT_ID"],
+      "compareMode": "SET",
+      "ignoreColumns": []
+    },
+    {
+      "caseId": "SAMPLE-C-PRM-ST-0004-DISPLAY",
+      "sampleType": "FIN_QUERY",
+      "title": "样本 C：PRM_ST_0004_FXYZ_API 展示换算层（亿元/百分比）",
+      "oldFile": "sample-c/display-old.json",
+      "newFile": "sample-c/display-new.json",
+      "schemaFile": "schemas/sample-c-display.schema.json",
+      "dataFormat": "JSON",
+      "keyColumns": ["PORT_ID"],
+      "compareMode": "SET",
+      "ignoreColumns": []
+    },
+    {
+      "caseId": "SAMPLE-D-STRESS-ASYNC",
+      "sampleType": "STRESS_ASYNC",
+      "title": "样本 D：st_test 异步压测结果表对账",
+      "oldFile": "sample-d/old.json",
+      "newFile": "sample-d/new.json",
+      "schemaFile": "schemas/sample-d.schema.json",
+      "dataFormat": "JSON",
+      "keyColumns": ["PORT_ID", "DATA_DATE", "SCENE_ID", "IND_CODE"],
+      "compareMode": "SET",
+      "ignoreColumns": ["CREATE_TIME"],
+      "toleranceProfile": {
+        "RISK_METRIC": {
+          "absTol": "1e-6",
+          "relTol": "1e-8"
+        }
+      }
+    }
+  ]
+}

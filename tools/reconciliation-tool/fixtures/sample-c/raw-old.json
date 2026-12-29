@@ -1,0 +1,22 @@
+{
+  "rows": [
+    {
+      "PORT_ID": "P1",
+      "DATA_DATE": "2022-08-31",
+      "default_ind_lib.NAV": 1.2345,
+      "default_ind_lib.TRIAL_NAV": 1.2123,
+      "default_ind_lib.NV_LOSS_RATE": 0.08500000,
+      "default_ind_lib.NV_LOSS": 325000000.00,
+      "default_ind_lib.TRIAL_NET_ASSET": 125050000000.00
+    },
+    {
+      "PORT_ID": "P2",
+      "DATA_DATE": "20220831",
+      "default_ind_lib.NAV": "0.987600",
+      "default_ind_lib.TRIAL_NAV": "0.970100",
+      "default_ind_lib.NV_LOSS_RATE": "0.01770000",
+      "default_ind_lib.NV_LOSS": "1000000.50",
+      "default_ind_lib.TRIAL_NET_ASSET": "56000000000.00"
+    }
+  ]
+}

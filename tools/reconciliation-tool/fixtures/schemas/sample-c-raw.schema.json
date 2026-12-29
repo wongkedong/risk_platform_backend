@@ -1,0 +1,11 @@
+{
+  "columns": [
+    {"name": "PORT_ID", "category": "ID", "logicalType": "VARCHAR"},
+    {"name": "DATA_DATE", "category": "DATE", "logicalType": "DATE", "datePatterns": ["yyyy-MM-dd", "yyyyMMdd"]},
+    {"name": "default_ind_lib.NAV", "category": "NAV", "logicalType": "DECIMAL", "outputScale": 4},
+    {"name": "default_ind_lib.TRIAL_NAV", "category": "NAV", "logicalType": "DECIMAL", "outputScale": 4},
+    {"name": "default_ind_lib.NV_LOSS_RATE", "category": "RATE", "logicalType": "DECIMAL", "percentEncoding": "decimal", "outputScale": 8},
+    {"name": "default_ind_lib.NV_LOSS", "category": "AMOUNT", "logicalType": "DECIMAL", "unit": "CNY", "outputScale": 2},
+    {"name": "default_ind_lib.TRIAL_NET_ASSET", "category": "AMOUNT", "logicalType": "DECIMAL", "unit": "CNY", "outputScale": 2}
+  ]
+}

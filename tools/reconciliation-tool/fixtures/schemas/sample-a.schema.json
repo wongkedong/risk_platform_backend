@@ -1,0 +1,9 @@
+{
+  "columns": [
+    {"name": "SEC_ID", "category": "ID", "logicalType": "VARCHAR"},
+    {"name": "VDATE", "category": "DATE", "logicalType": "DATE", "datePatterns": ["yyyy-MM-dd", "yyyyMMdd"]},
+    {"name": "SEC_NAME", "category": "STRING", "logicalType": "VARCHAR"},
+    {"name": "COL_RATE", "category": "AMOUNT", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 2},
+    {"name": "OUPON_SPECIES", "category": "STRING", "logicalType": "VARCHAR"}
+  ]
+}

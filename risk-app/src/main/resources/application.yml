@@ -1,0 +1,67 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: risk-platform-backend
+  main:
+    banner-mode: off
+
+app:
+  role: all
+
+jxdatamid:
+  infra:
+    mode: light
+  metadata:
+    jdbc-url: jdbc:mysql://127.0.0.1:3306/cebrisk?useUnicode=true&characterEncoding=UTF-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: ""
+    max-pool-size: 8
+    connection-timeout-ms: 5000
+  sql:
+    allowed-tables: ""
+
+acl:
+  fin:
+    online:
+      nodes: []
+      timeout: 30s
+      max-concurrency: 32
+      max-rows: 50000
+    heavy:
+      nodes: []
+      timeout: 30m
+      max-concurrency: 16
+  batch:
+    base-url: http://127.0.0.1:8214
+    timeout: 15s
+    unknown-status-threshold: 30
+  callback:
+    hmac-secret: ${ACL_CALLBACK_HMAC_SECRET:}
+    replay-window: 5m
+  persistence:
+    jdbc-url: ${ACL_PERSISTENCE_JDBC_URL:}
+    username: ${ACL_PERSISTENCE_USERNAME:}
+    password: ${ACL_PERSISTENCE_PASSWORD:}
+
+platform:
+  security:
+    jwt:
+      secret: ${PLATFORM_JWT_SECRET:risk-platform-dev-jwt-secret-please-override-0123456789abcdef}
+      issuer: ${PLATFORM_JWT_ISSUER:risk-platform}
+      access-token-ttl: ${PLATFORM_JWT_ACCESS_TTL:30m}
+      refresh-token-ttl: ${PLATFORM_JWT_REFRESH_TTL:7d}
+    captcha:
+      enabled: ${PLATFORM_CAPTCHA_ENABLED:true}
+      ttl: ${PLATFORM_CAPTCHA_TTL:2m}
+      length: ${PLATFORM_CAPTCHA_LENGTH:4}
+    lock:
+      max-failures: ${PLATFORM_LOCK_MAX_FAILURES:5}
+      lock-duration: ${PLATFORM_LOCK_DURATION:30m}
+
+logging:
+  level:
+    root: INFO
+    com.jxrisk: INFO

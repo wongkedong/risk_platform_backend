@@ -1,0 +1,3 @@
+com.jxdatamid.plugin.dialect.mysql.MysqlDialectPlugin
+com.jxdatamid.plugin.dialect.clickhouse.ClickHouseDialectPlugin
+com.jxdatamid.plugin.dialect.postgres.PostgresDialectStubPlugin

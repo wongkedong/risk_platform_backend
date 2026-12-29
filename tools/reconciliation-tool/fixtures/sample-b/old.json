@@ -1,0 +1,7 @@
+{
+  "rows": [
+    {"PORT_ID": "P1", "PORT_NAME": "组合一", "MANAGERS": "张三", "DEAL_DEPT": "投资一部", "SEC_TAG": "二级流动性资产", "RAT": 0.60000000},
+    {"PORT_ID": "P2", "PORT_NAME": "组合二", "MANAGERS": "李四", "DEAL_DEPT": "投资二部", "SEC_TAG": "一级流动性资产", "RAT": 1.00000000},
+    {"PORT_ID": "P1", "PORT_NAME": "组合一", "MANAGERS": "张三", "DEAL_DEPT": "投资一部", "SEC_TAG": "一级流动性资产", "RAT": 0.40000000}
+  ]
+}

@@ -1,0 +1,15 @@
+# Maven build output
+target/
+**/target/
+*.class
+*.log
+
+# Generated runtime extension artifacts
+ext/*.jar
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
