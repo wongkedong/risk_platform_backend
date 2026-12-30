@@ -12,6 +12,9 @@ spring:
       max-file-size: 10MB
       max-request-size: 12MB
 
+security:
+  strict-biz-admin-separation: ${STRICT_BIZ_ADMIN_SEPARATION:false}
+
 app:
   role: all
 

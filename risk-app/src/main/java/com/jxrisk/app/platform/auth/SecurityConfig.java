@@ -47,6 +47,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    JwtAuthenticationFilter jwtAuthenticationFilter,
+                                                   WorkspaceIsolationFilter workspaceIsolationFilter,
                                                    ObjectMapper objectMapper) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -68,7 +69,8 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, ex1) ->
                                 SecurityJsonWriter.write(response, objectMapper, HttpStatus.FORBIDDEN,
                                         ErrorCode.FORBIDDEN, "无权限访问该资源", request)))
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(workspaceIsolationFilter, JwtAuthenticationFilter.class);
         return http.build();
     }
 

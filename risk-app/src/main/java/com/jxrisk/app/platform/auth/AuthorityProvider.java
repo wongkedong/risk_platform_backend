@@ -9,4 +9,10 @@ import java.util.Set;
 public interface AuthorityProvider {
 
     Set<String> permissionsOf(String userId, String orgId, String adminFlag);
+
+    /**
+     * Effective workspace domains granted to the user, derived from authorized
+     * {@code tm_module.PERMITFLAG} rows. Values are {@code BUSINESS} and/or {@code ADMIN}.
+     */
+    Set<String> workspacesOf(String userId, String orgId, String adminFlag);
 }

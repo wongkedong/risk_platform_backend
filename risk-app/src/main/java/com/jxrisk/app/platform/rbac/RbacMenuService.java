@@ -3,6 +3,7 @@ package com.jxrisk.app.platform.rbac;
 import com.jxrisk.app.platform.auth.AuthRepository;
 import com.jxrisk.app.platform.auth.AuthorityProvider;
 import com.jxrisk.app.platform.auth.CurrentUserContext;
+import com.jxrisk.app.platform.auth.Workspaces;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -37,6 +38,44 @@ public class RbacMenuService implements AuthorityProvider {
         return collectPermissions(false, roleIds);
     }
 
+    @Override
+    public Set<String> workspacesOf(String userId, String orgId, String adminFlag) {
+        boolean admin = isSuperAdmin(userId, adminFlag);
+        if (admin) {
+            return new LinkedHashSet<>(List.of(Workspaces.BUSINESS, Workspaces.ADMIN));
+        }
+        List<String> roleIds = roleIdsOf(userId);
+        Set<String> permittedModuleIds = repository.findPermittedModuleIds(roleIds);
+        boolean hasBusiness = false;
+        boolean hasAdmin = false;
+        for (RbacRepository.ModuleRow module : repository.findActiveModules()) {
+            if (!permittedModuleIds.contains(module.moduleId())) {
+                continue;
+            }
+            String domain = Workspaces.domainOf(module.permitFlag());
+            if (Workspaces.BUSINESS.equals(domain)) {
+                hasBusiness = true;
+            } else if (Workspaces.ADMIN.equals(domain)) {
+                hasAdmin = true;
+            }
+        }
+        Set<String> workspaces = new LinkedHashSet<>();
+        if (hasBusiness) {
+            workspaces.add(Workspaces.BUSINESS);
+        }
+        if (hasAdmin) {
+            workspaces.add(Workspaces.ADMIN);
+        }
+        if (workspaces.isEmpty()) {
+            if ("Y".equalsIgnoreCase(adminFlag)) {
+                workspaces.add(Workspaces.ADMIN);
+            } else {
+                workspaces.add(Workspaces.BUSINESS);
+            }
+        }
+        return workspaces;
+    }
+
     public ProfileResponse buildProfile(CurrentUserContext.CurrentUser currentUser) {
         String userId = currentUser.userId();
         AuthRepository.UserRow userRow = authRepository.findUser(userId).orElse(null);
@@ -51,7 +90,12 @@ public class RbacMenuService implements AuthorityProvider {
         for (String permission : currentUser.permissions()) {
             addPermission(permissions, permission);
         }
-        List<MenuNode> menus = buildMenuTree(admin, roleIds);
+        List<String> workspaces = List.copyOf(workspacesOf(userId, orgId, adminFlag));
+        List<MenuNode> menus = buildMenuTree(admin, roleIds, workspaces);
+        Map<String, List<MenuNode>> menusByWorkspace = new LinkedHashMap<>();
+        for (String workspace : workspaces) {
+            menusByWorkspace.put(workspace, List.copyOf(buildMenuTree(admin, roleIds, List.of(workspace))));
+        }
 
         UserView user = new UserView(
                 userId,
@@ -61,7 +105,8 @@ public class RbacMenuService implements AuthorityProvider {
                 userRow != null && userRow.status() != null ? userRow.status() : 1,
                 admin);
         List<RoleView> roleViews = roles.stream().map(r -> new RoleView(r.roleId(), r.roleName())).toList();
-        return new ProfileResponse(user, roleViews, List.copyOf(permissions), menus);
+        return new ProfileResponse(user, roleViews, List.copyOf(permissions), menus,
+                workspaces, menusByWorkspace);
     }
 
     /**
@@ -113,12 +158,16 @@ public class RbacMenuService implements AuthorityProvider {
         return result;
     }
 
-    private List<MenuNode> buildMenuTree(boolean admin, List<String> roleIds) {
+    private List<MenuNode> buildMenuTree(boolean admin, List<String> roleIds, List<String> workspaces) {
         List<RbacRepository.ModuleRow> allModules = repository.findActiveModules();
         Set<String> permittedModuleIds = admin ? null : repository.findPermittedModuleIds(roleIds);
         Map<String, MutableMenu> nodeMap = new LinkedHashMap<>();
         for (RbacRepository.ModuleRow module : allModules) {
             if (permittedModuleIds != null && !permittedModuleIds.contains(module.moduleId())) {
+                continue;
+            }
+            if (workspaces != null && !workspaces.isEmpty()
+                    && !isDomainVisible(module.permitFlag(), workspaces)) {
                 continue;
             }
             nodeMap.put(module.moduleId(), new MutableMenu(module));
@@ -149,6 +198,14 @@ public class RbacMenuService implements AuthorityProvider {
             }
         }
         return roots.stream().map(MutableMenu::toNode).toList();
+    }
+
+    private static boolean isDomainVisible(String permitFlag, List<String> workspaces) {
+        String domain = Workspaces.domainOf(permitFlag);
+        if (Workspaces.COMMON.equals(domain)) {
+            return true;
+        }
+        return workspaces.contains(domain);
     }
 
     private static void sortRecursively(List<MutableMenu> nodes, Comparator<MutableMenu> comparator) {
@@ -196,16 +253,21 @@ public class RbacMenuService implements AuthorityProvider {
                     module.urlPath(),
                     module.routerUrl(),
                     module.componentUrl(),
+                    Workspaces.domainOf(module.permitFlag()),
                     childNodes);
         }
     }
 
     public record ProfileResponse(UserView user, List<RoleView> roles, List<String> permissions,
-                                  List<MenuNode> menus) {
+                                  List<MenuNode> menus, List<String> workspaces,
+                                  Map<String, List<MenuNode>> menusByWorkspace) {
         public ProfileResponse {
             roles = roles == null ? List.of() : List.copyOf(roles);
             permissions = permissions == null ? List.of() : List.copyOf(permissions);
             menus = menus == null ? List.of() : List.copyOf(menus);
+            workspaces = workspaces == null ? List.of() : List.copyOf(workspaces);
+            menusByWorkspace = menusByWorkspace == null
+                    ? Map.of() : Map.copyOf(menusByWorkspace);
         }
     }
 
@@ -219,7 +281,7 @@ public class RbacMenuService implements AuthorityProvider {
     public record MenuNode(String moduleId, String moduleName, String parentModuleId, String groupId,
                            String sysId, String moduleType, Integer order, String icon,
                            String permissionTag, String showFlag, String urlPath, String routerUrl,
-                           String componentUrl, List<MenuNode> children) {
+                           String componentUrl, String workspace, List<MenuNode> children) {
         public MenuNode {
             children = children == null ? List.of() : List.copyOf(children);
         }

@@ -24,6 +24,9 @@ management:
     redis:
       enabled: ${MANAGEMENT_HEALTH_REDIS_ENABLED:false}
 
+security:
+  strict-biz-admin-separation: ${STRICT_BIZ_ADMIN_SEPARATION:false}
+
 app:
   role: ${APP_ROLE:all}
 
