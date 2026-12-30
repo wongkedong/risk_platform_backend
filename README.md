@@ -247,10 +247,101 @@ Phase 3B 继续跳过以下基线缺失表（对应子接口标注 `[待核实�
 
 Phase 3B 跳过 `rsk_event_para_rel`、`tag_risk_manager_feedback_his`（`[待核实表归属]`）；`ptl_fiveclass_dictcod` / `ptl_fiveclass_dictlis` 不纳入 Flyway，五级分类字典统一走 `UnifiedDictService`。
 
-## 8. 验收测试命令
+## 8. Docker 一键部署与数据库瘦身（752→134）
+
+### 8.1 数据库瘦身基线
+
+- 基线共 752 张表（MySQL `cebrisk` 471 张 + ClickHouse `chdb` 281 张），瘦身后仅保留 Phase 1～3B 所需的 **134 张核心表**（MySQL 88 + ClickHouse 46），**瘦身 82.2%**。
+- 初始化脚本（容器首次启动自动按序执行）：
+  - `deploy/docker/initdb/mysql/01_mysql_slim_ddl.sql`（88 张）、`02_demo_seed_mysql.sql`（幂等合成演示种子）
+  - `deploy/docker/initdb/clickhouse/01_clickhouse_slim_ddl.sql`（46 张）、`02_demo_seed_clickhouse.sql`
+  - 最终保留表清单与源码表引用查漏补缺记录：`deploy/docker/initdb/README_TABLES.md`
+- `jx_acl_task`、`jx_acl_idempotency`、`jx_acl_cache_invalidation_log` 由 `risk-app` 启动时 Flyway 执行 `V1_0_0__init_jx_acl_tables.sql` 自动创建，不计入 88+46 张基线表。
+- 保留历史表名/列名与排序键（如 `FUND_SORCE`、`CUSTER_NAME`、`REUSLT_FILE`、`rule_maped_logic`、`GRD_ID`、`LAST_PERIOD_BANLANCE`），不修改业务代码。
+
+### 8.2 4 容器拓扑与端口
+
+| 容器/服务 | 镜像/构建 | 宿主机端口 | 容器内端口 | 健康检查 | 数据卷/挂载 |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `mysql` | `mysql:8.0`（`--lower_case_table_names=1` + utf8mb4） | `13306` | `3306` | `mysqladmin ping` | `mysql_data`；`initdb/mysql` 只读挂载 |
+| `clickhouse` | `clickhouse/clickhouse-server:24.8` | `18123` / `19000` | `8123` / `9000` | `clickhouse-client --query "SELECT 1"` | `ch_data`；`initdb/clickhouse` 只读挂载 |
+| `risk-app` | 本仓库 `Dockerfile`（多阶段 + 非 root + `-Dloader.path=/app/ext`） | `18080` | `8080` | `GET /actuator/health` | `../../ext:/app/ext:ro` |
+| `risk-portal` | 复用 `risk-platform-ui/deploy/docker/Dockerfile` | `8080` | `80` | `GET /` 返回 200 | Nginx upstream `risk-app:8080`，`/api/v1/acl/tasks/` 已关闭 `proxy_buffering` |
+
+唯一推荐访问入口：`http://localhost:8080`；后端直连健康检查：`http://localhost:18080/actuator/health`。
+
+### 8.3 一键启动 / 停止 / 重置
+
+```bash
+cd F:\company\risk-platform-backend\deploy\docker
+cp -n .env.example .env
+docker compose up -d --build
+docker compose ps
+```
+
+在仓库根目录执行等价命令：
+
+```bash
+# 启动/重建
+docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env up -d --build
+
+# 停止并保留数据卷
+docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env down
+
+# 重置数据卷（删除 mysql_data / ch_data，下次 up 重新执行 initdb 建表与种子）
+docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env down -v
+```
+
+### 8.4 演示账号与数据说明
+
+- `padmin / Admin@12345`：超级管理员（与 `phase2_task1_auth_seed.sql` 主键兼容），展示 15 个核心页面菜单。
+- `demo / Admin@12345`：普通业务测试账号，按 `ROLE_BIZ` 仅展示业务切片菜单。
+- 全部数据为合成演示数据（无真实客户/生产资产/生产密码）；`jxd_datamodel_datasource` 中沙箱演示 MySQL 连接为 `root/demo`，ClickHouse 为 `default/空密码`，生产环境必须覆盖为强凭据。
+- 登录需图形验证码；`GET /api/v1/platform/capabilities` 等受保护接口需携带登录后返回的 Bearer Token（未认证返回 401/错误码 `70001`）。
+
+### 8.5 Docker 环境变量（`deploy/docker/.env.example`）
+
+| 变量 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `PORTAL_PORT` / `APP_PORT` | `8080` / `18080` | 门户与后端宿主机映射端口 |
+| `MYSQL_PORT` / `CLICKHOUSE_HTTP_PORT` / `CLICKHOUSE_NATIVE_PORT` | `13306` / `18123` / `19000` | 数据库宿主机映射端口 |
+| `DB_JDBC_URL` / `DB_USER` / `DB_PASSWORD` | `jdbc:mysql://mysql:3306/cebrisk?...` / `root` / `demo` | 容器内 MySQL 连接；`DB_PASSWORD` 默认与 Task 2 种子一致 |
+| `PLATFORM_CLICKHOUSE_ENABLED` / `PLATFORM_CLICKHOUSE_JDBC_URL` / `PLATFORM_CLICKHOUSE_USERNAME` / `PLATFORM_CLICKHOUSE_PASSWORD` | `true` / `jdbc:ch://clickhouse:8123/chdb` / `default` / 空 | 容器内 ClickHouse 连接 |
+| `CLICKHOUSE_DB` / `CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT` | `chdb` / `1` | 初始化 `chdb` 并允许容器网络访问 `default` 用户 |
+| `PLATFORM_JWT_SECRET` / `PLATFORM_JWT_ISSUER` / `PLATFORM_JWT_ACCESS_TTL` / `PLATFORM_JWT_REFRESH_TTL` | 演示占位密钥 / `risk-platform` / `30m` / `7d` | JWT 参数，生产必须替换密钥 |
+| `FEATURES_MASTERDATA_ENABLED` / `FEATURES_MONITORING_ENABLED` / `FEATURES_FIVELEVEL_ENABLED` / `FEATURES_THREELIST_ENABLED` / `FEATURES_INTEGRATION_ENABLED` | `true` | 5 个切片开关，可逐项置 `false` 验证能力裁剪 |
+| `MANAGEMENT_HEALTH_DB_ENABLED` | `false` | 沙箱禁用内置 DB 组合健康检查（ClickHouse JDBC `isValid()` 不受支持）；MySQL/ClickHouse 由各自容器健康检查保障 |
+
+容器内固定使用 `SPRING_PROFILES_ACTIVE=docker`（配置见 `risk-app/src/main/resources/application-docker.yml`），容器部署时 JVM 参数为 `-Dloader.path=/app/ext -jar /app/app.jar`。
+
+### 8.6 冒烟脚本与人工点检
 
 ```bash
 cd F:\company\risk-platform-backend
+
+# PowerShell 7（推荐）
+pwsh -File deploy/docker/smoke-test.ps1
+
+# 仅安装 Windows PowerShell 5.1 时
+powershell -ExecutionPolicy Bypass -File deploy\docker\smoke-test.ps1
+```
+
+脚本自动检查前端入口、`/actuator/health`、验证码/登录/JWT、`profile`/`capabilities`、15 个核心页面只读 API、`DEMO_INDICATOR_LIST` 只读 SQL 试跑与未认证 401（共 23 项），输出 `[PASS]`/`[FAIL]` 与耗时，全部通过退出码 `0`。10 分钟人工点检步骤见 `deploy/docker/SMOKE_CHECKLIST.md`。
+
+### 8.7 国内镜像加速提示
+
+- Docker Desktop → Settings → Docker Engine 的 `registry-mirrors` 可配置国内镜像地址（如 `https://docker.1ms.run`、`https://docker.m.daocloud.io`，按网络情况自行调整并重启 Docker）；若镜像站不可用可预拉取基础镜像或离线 `docker load`。
+- Maven 首次镜像构建需下载依赖，可在 `~/.m2/settings.xml` 配置阿里云等国内 Maven 镜像源加速；后续构建会复用本地缓存。
+- 前端 `pnpm` 依赖可配置 `npm config set registry https://registry.npmmirror.com`（或使用企业内网镜像）。
+- 若宿主机 8080 已被其他服务占用，先停止占用进程或调整 `.env` 中 `PORTAL_PORT`（例如 `8090`），再执行 `docker compose up -d risk-portal`。
+
+## 9. 验收测试命令
+
+```bash
+cd F:\company\risk-platform-backend
+
+# Docker 一键冒烟（4 容器健康运行状态下执行）
+pwsh -File deploy/docker/smoke-test.ps1
 
 # 全仓库构建、单测、垂直冒烟与架构门禁（Phase 2 收口必跑）
 mvn clean verify

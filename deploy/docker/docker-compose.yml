@@ -1,0 +1,123 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    command:
+      - --lower_case_table_names=1
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-demo}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-cebrisk}
+    ports:
+      - "${MYSQL_PORT:-13306}:3306"
+    volumes:
+      - ./initdb/mysql:/docker-entrypoint-initdb.d:ro
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-chdb}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: ${CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT:-1}
+    ports:
+      - "${CLICKHOUSE_HTTP_PORT:-18123}:8123"
+      - "${CLICKHOUSE_NATIVE_PORT:-19000}:9000"
+    volumes:
+      - ./initdb/clickhouse:/docker-entrypoint-initdb.d:ro
+      - ch_data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query \"SELECT 1\" >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  risk-app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SERVER_PORT: 8080
+      APP_ROLE: ${APP_ROLE:-all}
+      JXDATAMID_INFRA_MODE: ${JXDATAMID_INFRA_MODE:-light}
+      DB_JDBC_URL: "${DB_JDBC_URL:-jdbc:mysql://mysql:3306/cebrisk?useUnicode=true&characterEncoding=UTF-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}"
+      DB_USER: ${DB_USER:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-demo}
+      DB_MAX_POOL_SIZE: ${DB_MAX_POOL_SIZE:-8}
+      DB_CONNECTION_TIMEOUT_MS: ${DB_CONNECTION_TIMEOUT_MS:-5000}
+      JXDATAMID_SQL_ALLOWED_TABLES: ${JXDATAMID_SQL_ALLOWED_TABLES:-}
+      ACL_BATCH_BASE_URL: ${ACL_BATCH_BASE_URL:-http://127.0.0.1:8214}
+      ACL_CALLBACK_HMAC_SECRET: ${ACL_CALLBACK_HMAC_SECRET:-}
+      ACL_PERSISTENCE_JDBC_URL: ${ACL_PERSISTENCE_JDBC_URL:-}
+      ACL_PERSISTENCE_USERNAME: ${ACL_PERSISTENCE_USERNAME:-}
+      ACL_PERSISTENCE_PASSWORD: ${ACL_PERSISTENCE_PASSWORD:-}
+      PLATFORM_CLICKHOUSE_ENABLED: ${PLATFORM_CLICKHOUSE_ENABLED:-true}
+      PLATFORM_CLICKHOUSE_JDBC_URL: "${PLATFORM_CLICKHOUSE_JDBC_URL:-jdbc:ch://clickhouse:8123/chdb}"
+      PLATFORM_CLICKHOUSE_USERNAME: ${PLATFORM_CLICKHOUSE_USERNAME:-default}
+      PLATFORM_CLICKHOUSE_PASSWORD: ${PLATFORM_CLICKHOUSE_PASSWORD:-}
+      PLATFORM_CLICKHOUSE_MAX_POOL_SIZE: ${PLATFORM_CLICKHOUSE_MAX_POOL_SIZE:-4}
+      PLATFORM_CLICKHOUSE_CONNECTION_TIMEOUT_MS: ${PLATFORM_CLICKHOUSE_CONNECTION_TIMEOUT_MS:-5000}
+      PLATFORM_JWT_SECRET: ${PLATFORM_JWT_SECRET:-risk-platform-docker-demo-jwt-secret-please-override-0123456789abcdef}
+      PLATFORM_JWT_ISSUER: ${PLATFORM_JWT_ISSUER:-risk-platform}
+      PLATFORM_JWT_ACCESS_TTL: ${PLATFORM_JWT_ACCESS_TTL:-30m}
+      PLATFORM_JWT_REFRESH_TTL: ${PLATFORM_JWT_REFRESH_TTL:-7d}
+      PLATFORM_CAPTCHA_ENABLED: ${PLATFORM_CAPTCHA_ENABLED:-true}
+      MANAGEMENT_HEALTH_DB_ENABLED: ${MANAGEMENT_HEALTH_DB_ENABLED:-false}
+      RISK_INBOUND_API_SECRET: ${RISK_INBOUND_API_SECRET:-}
+      FEATURE_INTEGRATION_IMPORT_MAX_FILE_SIZE_BYTES: ${FEATURE_INTEGRATION_IMPORT_MAX_FILE_SIZE_BYTES:-10485760}
+      FEATURES_MASTERDATA_ENABLED: ${FEATURES_MASTERDATA_ENABLED:-true}
+      FEATURES_MONITORING_ENABLED: ${FEATURES_MONITORING_ENABLED:-true}
+      FEATURES_FIVELEVEL_ENABLED: ${FEATURES_FIVELEVEL_ENABLED:-true}
+      FEATURES_THREELIST_ENABLED: ${FEATURES_THREELIST_ENABLED:-true}
+      FEATURES_INTEGRATION_ENABLED: ${FEATURES_INTEGRATION_ENABLED:-true}
+    ports:
+      - "${APP_PORT:-18080}:8080"
+    volumes:
+      - ../../ext:/app/ext:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 45s
+
+  risk-portal:
+    build:
+      context: ../../../risk-platform-ui
+      dockerfile: deploy/docker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      risk-app:
+        condition: service_healthy
+    ports:
+      - "${PORTAL_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+volumes:
+  mysql_data:
+  ch_data:

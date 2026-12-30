@@ -1,0 +1,11 @@
+.git
+.gitignore
+.vscode
+.idea
+target
+**/target
+docs
+logs
+*.log
+*.md
+deploy/docker/.env
