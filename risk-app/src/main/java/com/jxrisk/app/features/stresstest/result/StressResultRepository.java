@@ -1,7 +1,10 @@
 package com.jxrisk.app.features.stresstest.result;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -30,6 +33,13 @@ public class StressResultRepository {
     public static final String TABLE_PORT_IND_EXP = "tag_st_port_ind_value_exp";
     public static final String TABLE_TAG_DAILY = "tag_st_tag_daily_result";
     public static final String TABLE_TAG_STATIC = "tag_st_tag_static_result";
+    public static final String NARROW_SUMMARY_TABLE = "ads_stresstest_summary";
+
+    public static final List<String> SUMMARY_COLUMNS = List.of(
+            "TEST_ID", "PORT_ID", "NET_ASSET",
+            "NV_FALL_AMT_LIGHT", "NV_FALL_AMT_MIDDLE", "NV_FALL_AMT_HEAVY",
+            "NET_VALUE_FALL_LIGHT", "NET_VALUE_FALL_MIDDLE", "NET_VALUE_FALL_HEAVY",
+            "FLOW_COMP_IND_LIGHT", "FLOW_COMP_IND_MIDDLE", "FLOW_COMP_IND_HEAVY");
 
     public static final List<String> PORT_COLUMNS = List.of(
             "TEST_ID", "PORT_ID", "NET_ASSET", "LEVER_RATIO", "NEXT_OPEN_START_DATE",
@@ -70,9 +80,57 @@ public class StressResultRepository {
     private static final String SELECT_STATIC = String.join(", ", STATIC_COLUMNS);
 
     private final JdbcTemplate ckJdbc;
+    private final boolean narrowViewsEnabled;
 
     public StressResultRepository(@Qualifier("clickHouseJdbcTemplate") JdbcTemplate ckJdbc) {
+        this(ckJdbc, true);
+    }
+
+    @Autowired
+    public StressResultRepository(@Qualifier("clickHouseJdbcTemplate") JdbcTemplate ckJdbc,
+                                  @Value("${platform.clickhouse.narrow-views-enabled:true}")
+                                  boolean narrowViewsEnabled) {
         this.ckJdbc = ckJdbc;
+        this.narrowViewsEnabled = narrowViewsEnabled;
+    }
+
+    /**
+     * High-frequency stress-test portfolio summary: reads the 12-column narrow table first
+     * and falls back to the wide table when the narrow table is unavailable or empty.
+     */
+    public List<Map<String, Object>> findPortfolioSummary(String testId) {
+        if (narrowViewsEnabled) {
+            try {
+                List<Map<String, Object>> narrow = queryPortfolioSummary(NARROW_SUMMARY_TABLE, false, testId);
+                if (!narrow.isEmpty()) {
+                    return narrow;
+                }
+            } catch (DataAccessException ex) {
+                // degrade to wide table
+            }
+        }
+        return queryPortfolioSummary(TABLE_PORT_IND, true, testId);
+    }
+
+    private List<Map<String, Object>> queryPortfolioSummary(String table, boolean collapsing, String testId) {
+        StringBuilder sql = new StringBuilder("SELECT TEST_ID, PORT_ID");
+        for (String column : SUMMARY_COLUMNS) {
+            if ("TEST_ID".equals(column) || "PORT_ID".equals(column)) {
+                continue;
+            }
+            sql.append(", any(").append(column).append(") AS ").append(column);
+        }
+        sql.append(" FROM ").append(table).append(" WHERE TEST_ID = ?");
+        if (collapsing) {
+            sql.append(" AND _sign = 1");
+        }
+        sql.append(" GROUP BY TEST_ID, PORT_ID ORDER BY PORT_ID");
+        try {
+            return List.copyOf(ckJdbc.query(sql.toString(),
+                    (rs, rowNum) -> readRow(rs, SUMMARY_COLUMNS), testId));
+        } catch (DataAccessException ex) {
+            return List.of();
+        }
     }
 
     public List<Map<String, Object>> findPortfolios(String testId) {

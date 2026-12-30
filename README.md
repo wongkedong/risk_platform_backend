@@ -422,6 +422,7 @@ docker compose -f deploy/docker/docker-compose.yml --env-file deploy/docker/.env
 | `FEATURES_MASTERDATA_ENABLED` / `FEATURES_MONITORING_ENABLED` / `FEATURES_FIVELEVEL_ENABLED` / `FEATURES_THREELIST_ENABLED` / `FEATURES_PERFORMANCE_ENABLED` / `FEATURES_STRESSTEST_ENABLED` / `FEATURES_INTEGRATION_ENABLED` | `true` | 7 个切片开关，可逐项置 `false` 验证能力裁剪 |
 | `FEATURES_STRESSTEST_DEFAULT_ENGINE` | `local-deterministic` | 压测默认执行引擎，可切换为 `fin-remote` |
 | `MANAGEMENT_HEALTH_DB_ENABLED` | `false` | 沙箱禁用内置 DB 组合健康检查（ClickHouse JDBC `isValid()` 不受支持）；MySQL/ClickHouse 由各自容器健康检查保障 |
+| `MANAGEMENT_HEALTH_REDIS_ENABLED` | `false` | 默认 Caffeine 模式禁用 Redis 健康探针，避免未启用 `redis` Profile 时 `/actuator/health` 降级；启用 Redis 缓存后可按需设为 `true` |
 
 容器内固定使用 `SPRING_PROFILES_ACTIVE=docker`（配置见 `risk-app/src/main/resources/application-docker.yml`），容器部署时 JVM 参数为 `-Dloader.path=/app/ext -jar /app/app.jar`。
 
@@ -437,7 +438,7 @@ pwsh -File deploy/docker/smoke-test.ps1
 powershell -ExecutionPolicy Bypass -File deploy\docker\smoke-test.ps1
 ```
 
-脚本自动检查前端入口、`/actuator/health`、验证码/登录/JWT、`profile`/`capabilities`、15 个核心页 + 5 个 Phase 3C 绩效子域只读 API、`DEMO_INDICATOR_LIST` 只读 SQL 试跑、未认证 401，以及 Phase 3D 探测项（情景/模板列表、提交 1 次 `local-deterministic` 压测任务并轮询至 `SUCCEEDED`、结果与 `CALC_PROC` 校验、`factor-calc/simulate` 试算）（共 34 项），输出 `[PASS]`/`[FAIL]` 与耗时，全部通过退出码 `0`。10 分钟人工点检步骤见 `deploy/docker/SMOKE_CHECKLIST.md`。
+脚本自动检查前端入口、`/actuator/health`、验证码/登录/JWT、`profile`/`capabilities`、15 个核心页 + 5 个 Phase 3C 绩效子域只读 API、`DEMO_INDICATOR_LIST` 只读 SQL 试跑、未认证 401，以及 Phase 3D 探测项（情景/模板列表、提交 1 次 `local-deterministic` 压测任务并轮询至 `SUCCEEDED`、结果与 `CALC_PROC` 校验、`factor-calc/simulate` 试算）与 Phase 4A 探测项（语义视图查询、数据质量规则/巡检/最新结果、标品配置包导出与 Dry-Run、窄表监控/绩效/压测看板）（共 42 项），输出 `[PASS]`/`[FAIL]` 与耗时，全部通过退出码 `0`。10 分钟人工点检步骤见 `deploy/docker/SMOKE_CHECKLIST.md`。
 
 ### 10.7 国内镜像加速提示
 
@@ -482,3 +483,67 @@ java -jar tools/reconciliation-tool/target/reconciliation-tool-1.0.0-SNAPSHOT.ja
 # 压测切片开关启停与对账门禁
 mvn test -pl risk-app,tools/reconciliation-tool -Dtest="StressTestToggleTest,DiffEngineTest,ArchitectureGatesTest"
 ```
+
+## 12. Phase 4A 底座质变与交付套件
+
+Phase 4A 在保持 Phase 3 对账基线与 7 个垂直切片隔离门禁全绿的前提下，完成性能质变、声明式语义引擎、低实施成本三件套与 Docker 生产化编排。
+
+### 12.1 ClickHouse 窄表预聚合与资源舱壁隔离
+
+- 新增 `deploy/docker/initdb/clickhouse/06_phase4a_clickhouse_narrow_mv.sql`：4 张主题窄表 + 物化视图 `ads_monitoring_overview_daily` / `ads_performance_rank_narrow` / `ads_fivelevel_summary_daily` / `ads_stresstest_summary`，与既有宽表读模型并存。
+- 高频看板读路径（`OverviewRepository`、`WinRateRepository`、`FiveLevelRepository`、`StressResultRepository`）优先读窄表；窄表无数据、未部署或 `platform.clickhouse.narrow-views-enabled=false` 时自动降级宽表。
+- 资源舱壁隔离（`platform/resilience/`）：`BulkheadExecutor` 提供独立有界线程池与并发信号量——`query-fast`（默认 32 并发，10s）、`compute-heavy`（默认 2 并发，可配）、`export-stream`（默认 4 并发，10m）；打满时快速返回错误码 `50301`（HTTP 429/503），不拖死交互查询。配置前缀 `platform.resilience.*`（环境变量 `PLATFORM_RESILIENCE_*` 已在 `application-docker.yml` 透传）。
+- 双模缓存：`platform.cache.provider=caffeine|redis`（环境变量 `PLATFORM_CACHE_PROVIDER`），默认 `caffeine`；`redis` 模式接入 Spring Data Redis 与 Pub/Sub（频道 `platform:cache:invalidation`）广播 `DomainEvent` 缓存失效。
+
+### 12.2 声明式语义视图与指标配置引擎
+
+- Flyway `V4_0_0__init_semantic_engine.sql` 创建 `dm_semantic_view` / `dm_semantic_field`，并预置 `v_portfolio_kpi_overview`（组合绩效窄表）与 `v_monitoring_alert_feed`（监控预警明细）两个标准视图。
+- 接口 `/api/v1/datamid/semantic`：`GET/POST /views`、`PUT/DELETE /views/{viewCode}`（权限 `datamid:semantic:write`）、`POST /views/{viewCode}/query`（安全白名单列名 + 预编译参数下推、字典翻译与 `BigDecimal` 精度格式化、受 `query-fast` 舱壁保护）、`POST /views/{viewCode}/export`（流式导出并接入下载中心）。
+- 前端 `risk-platform-ui` 的 `packages/datamid-admin` 已挂载极简 `SemanticViewAdminPage.vue`（列表 / 预览试跑 / 一键导出）入口。
+
+### 12.3 低实施成本三件套
+
+- Flyway `V4_1_0__init_dq_and_config_pack.sql` 创建 `sys_dq_rule`、`sys_dq_run_log`、`sys_config_pack_history`，并预置 4 条开箱即用数据质量规则种子。
+- 标准入湖数据质量探针（`platform/dq/`）：内置缺估值（`MISSING_VALUATION`）、主键重复（`DUPLICATE_PRIMARY_KEY`）、关键列空值率突增（`NULL_RATE_SPIKE`）、双平台日一致性（`PLATFORM_DATE_CONSISTENCY`）4 类规则；接口 `GET /api/v1/platform/dq/rules`、`POST /api/v1/platform/dq/run`、`GET /api/v1/platform/dq/runs/latest`，支持定时巡检（`platform.dq.cron`，默认 `0 0 1 * * ?`），结果落库并通过 `DashboardWidgetExt` 注册 `dq-health`（`order=5`）在首页标红预警。
+- 标品配置包（`platform/configpack/`）：`POST /api/v1/platform/config-packs/export`（导出统一字典/监控指标规则/报告模板/声明式语义视图，含 `schemaVersion` 与 payload SHA-256 `checksum`）、`POST /api/v1/platform/config-packs/import/dry-run`（`ADDED`/`MODIFIED`/`UNCHANGED` 差分）、`POST /api/v1/platform/config-packs/import/apply`（事务导入并留存前序快照）、`POST /api/v1/platform/config-packs/{historyId}/rollback`（按历史快照一键回滚）。
+- 生产级 `./ext` 客户外挂脚手架（`tools/ext-customer-template/`）：仅 `provided` 依赖 `risk-ext-api` 与 Spring Boot 自动装配，包含 `CustomerZgriskPushListener`（`ExternalRiskPushExt`，五级分类变更 Webhook 推送）与 `CustomerSsoAuthProvider`（`AuthProviderExt`，行内 SSO Header/Token HMAC 验签）；编译后放入 `ext/`，由 `risk-app` 的 `PropertiesLauncher` 通过 `-Dloader.path=/app/ext` 热插拔加载：
+
+```bash
+mvn -f tools/ext-customer-template/pom.xml clean package
+copy tools\ext-customer-template\target\customer-ext-1.0.0-SNAPSHOT.jar ext\
+```
+
+### 12.4 Docker 生产化双规格与备份恢复
+
+- `deploy/docker/docker-compose.yml`：4 个核心容器配置 `deploy.resources.limits` CPU/内存硬限、`json-file` 日志滚动（`50m`×5）、`restart: unless-stopped`；`risk-app` 固化 `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=70.0 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError` 并挂载 `../../ext:/app/ext:ro`；新增可选 `redis` Profile（`profiles: ["redis"]`，镜像 `redis:7-alpine`，带健康检查与 256M 内存上限），配合 `PLATFORM_CACHE_PROVIDER=redis` 启用集群缓存。
+- 双规格预设：`deploy/docker/.env.lite.example`（轻量版：仅 `masterdata`/`monitoring`/`integration` + `caffeine`）、`deploy/docker/.env.full.example`（完整版：全部 7 个切片 + 可选 Redis Profile）。
+- 备份恢复：`deploy/docker/backup.ps1` 导出 MySQL（`mysqldump --single-transaction`）与 ClickHouse 表结构/行数快照至 `deploy/docker/backups/<timestamp>/`；`deploy/docker/restore.ps1 -BackupPath <目录>` 安全恢复并轮询 `/actuator/health` 健康校验。生产运维 SOP 见 `deploy/docker/OPS_RUNBOOK.md`。
+- 双规格装配自动化测试 `DualEditionAssemblyTest` 验证 `lite` 仅含 3 个切片，`fivelevel`/`threelist`/`performance`/`stresstest` 控制器、DeleteGuard、DashboardWidget、路由与 `capabilities` 零残留。
+
+### 12.5 Phase 4A 验收与性能压测命令
+
+```bash
+cd F:\company\risk-platform-backend
+
+# 后端全量回归、架构门禁与打包
+mvn clean verify
+
+# Phase 3 全域金融精度对账回归
+java -jar tools/reconciliation-tool/target/reconciliation-tool-1.0.0-SNAPSHOT.jar \
+  --manifest tools/reconciliation-tool/fixtures/phase3-suite/manifest.json
+
+# 轻量性能压测工具编译（JDK 17 HttpClient，无 JMeter/Gatling 依赖）
+mvn -f tools/perf-benchmark/pom.xml clean package
+
+# 对运行中的 Docker 沙箱执行场景 A（看板吞吐/P95）与场景 B（舱壁隔离）
+java -jar tools/perf-benchmark/target/perf-benchmark-1.0.0-SNAPSHOT.jar \
+  --base-url http://localhost:8080 --duration-seconds 5 --threads 20
+# 输出性能报告：perf-report.md
+
+# 双规格 Docker 配置校验
+cd deploy/docker
+docker compose --env-file .env.lite.example config > /dev/null
+docker compose --env-file .env.full.example --profile redis config > /dev/null
+```
+
+Docker 冒烟脚本 `deploy/docker/smoke-test.ps1` 已增量覆盖 Phase 4A 探测项：语义视图查询（`v_portfolio_kpi_overview`）、数据质量探针规则与巡检/最新结果、标品配置包导出与 Dry-Run 差分、窄表看板接口（监控概览 / 绩效排名 / 压测摘要）。

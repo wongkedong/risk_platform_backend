@@ -5,6 +5,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import com.jxdatamid.spi.infra.CacheEnvelope;
 import com.jxdatamid.spi.infra.ResultCacheSpi;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -28,6 +29,7 @@ import java.util.function.Supplier;
  * L1 precise eviction, L2 namespace eviction and L3 epoch fallback.
  */
 @Component
+@ConditionalOnProperty(prefix = "platform.cache", name = "provider", havingValue = "caffeine", matchIfMissing = true)
 public class CaffeineResultCache implements ResultCacheSpi {
 
     public static final long DEFAULT_MAX_SIZE = 100_000L;

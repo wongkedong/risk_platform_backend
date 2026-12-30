@@ -13,3 +13,6 @@ ext/*.jar
 *.iml
 .DS_Store
 Thumbs.db
+
+# Generated backup artifacts
+deploy/docker/backups/

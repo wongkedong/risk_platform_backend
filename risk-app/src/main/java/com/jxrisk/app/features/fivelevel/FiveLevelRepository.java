@@ -4,8 +4,11 @@ import com.jxdatamid.plugin.dialect.clickhouse.ClickHouseCollapseWriter;
 import com.jxdatamid.spi.dialect.DataSourceDialectSpi;
 import com.jxrisk.app.platform.PlatformException;
 import com.jxrisk.ext.api.ErrorCode;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -34,6 +37,7 @@ public class FiveLevelRepository {
     public static final String TABLE_CLASSIFY_HIS = "tag_five_classify_his";
     public static final String TABLE_CLASSIFY_TEMP = "tag_five_classify_his_temp";
     public static final String TABLE_RISK_LOG = "tag_five_risk_log";
+    public static final String NARROW_SUMMARY_TABLE = "ads_fivelevel_summary_daily";
 
     public static final List<String> CLASSIFY_KEY_COLUMNS = List.of(
             "SEC_ID", "FUND_SORCE", "ACCT_TYPE", "ASSET_MAN_DEPT");
@@ -43,11 +47,67 @@ public class FiveLevelRepository {
 
     private final JdbcTemplate ckJdbc;
     private final ClickHouseCollapseWriter collapseWriter;
+    private final boolean narrowViewsEnabled;
 
     public FiveLevelRepository(@Qualifier("clickHouseJdbcTemplate") JdbcTemplate ckJdbc,
                                @Qualifier("clickHouseCollapseWriter") ClickHouseCollapseWriter collapseWriter) {
+        this(ckJdbc, collapseWriter, true);
+    }
+
+    @Autowired
+    public FiveLevelRepository(@Qualifier("clickHouseJdbcTemplate") JdbcTemplate ckJdbc,
+                               @Qualifier("clickHouseCollapseWriter") ClickHouseCollapseWriter collapseWriter,
+                               @Value("${platform.clickhouse.narrow-views-enabled:true}")
+                               boolean narrowViewsEnabled) {
         this.ckJdbc = ckJdbc;
         this.collapseWriter = collapseWriter;
+        this.narrowViewsEnabled = narrowViewsEnabled;
+    }
+
+    /**
+     * High-frequency five-level daily summary: prefers the narrow pre-aggregated table and
+     * falls back to the wide history table when the narrow table is missing or empty.
+     */
+    public List<Map<String, Object>> findDailySummary(String batchDate, String fundSource) {
+        if (narrowViewsEnabled) {
+            try {
+                List<Map<String, Object>> narrow = queryDailySummary(NARROW_SUMMARY_TABLE, false,
+                        batchDate, fundSource);
+                if (!narrow.isEmpty()) {
+                    return narrow;
+                }
+            } catch (DataAccessException ex) {
+                // degrade to wide history table
+            }
+        }
+        return queryDailySummary(TABLE_CLASSIFY_HIS, true, batchDate, fundSource);
+    }
+
+    private List<Map<String, Object>> queryDailySummary(String table, boolean collapsing,
+                                                        String batchDate, String fundSource) {
+        String aggregate = collapsing
+                ? "count(*) AS ASSET_CNT, sum(ifNull(BUS_BALANCE, 0)) AS BALANCE_SUM"
+                : "sum(ASSET_CNT) AS ASSET_CNT, sum(BALANCE_SUM) AS BALANCE_SUM";
+        StringBuilder inner = new StringBuilder("SELECT BATCH_DATE, FUND_SORCE, "
+                + "ifNull(PERIOD_REVIEW_RES, '') AS REVIEW_RES, " + aggregate
+                + " FROM " + table + " WHERE 1 = 1");
+        List<Object> args = new ArrayList<>();
+        if (collapsing) {
+            inner.append(" AND _sign = 1");
+        }
+        if (batchDate != null && !batchDate.isBlank()) {
+            inner.append(" AND BATCH_DATE = ?");
+            args.add(batchDate.trim());
+        }
+        if (fundSource != null && !fundSource.isBlank()) {
+            inner.append(" AND FUND_SORCE = ?");
+            args.add(fundSource.trim());
+        }
+        inner.append(" GROUP BY BATCH_DATE, FUND_SORCE, REVIEW_RES");
+        String sql = "SELECT BATCH_DATE, FUND_SORCE, REVIEW_RES AS PERIOD_REVIEW_RES, "
+                + "ASSET_CNT, BALANCE_SUM FROM (" + inner + ") "
+                + "ORDER BY BATCH_DATE DESC, FUND_SORCE, PERIOD_REVIEW_RES";
+        return List.copyOf(ckJdbc.query(sql, (rs, rowNum) -> readRow(rs), args.toArray()));
     }
 
     public Map<String, Object> findClassifyRow(String secId, String fundSource,

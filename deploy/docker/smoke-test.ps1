@@ -444,6 +444,105 @@ $factorPassed = ($factorResp.StatusCode -eq 200) -and ("$($factorResp.Json.code)
 Add-Result -Name '压测-factor-calc/simulate 试算' -Passed $factorPassed -ElapsedMs $factorResp.ElapsedMs `
     -Detail ("HTTP {0}, pnl={1}, calcProcLen={2}" -f $factorResp.StatusCode, $factorPnl, $factorCalcProc.Length)
 
+# ------------------------------------------------------------------ 7. Phase 4A probes
+$semanticResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'POST' `
+    -Path '/api/v1/datamid/semantic/views/v_portfolio_kpi_overview/query' -Token $token `
+    -Body @{ pageNo = 1; pageSize = 5 }
+$semanticData = $null
+if ($semanticResp.Json -and $semanticResp.Json.data) { $semanticData = $semanticResp.Json.data }
+$semanticPassed = ($semanticResp.StatusCode -eq 200) -and ("$($semanticResp.Json.code)" -eq '0') `
+    -and ($null -ne $semanticData) -and ($null -ne $semanticData.columns) `
+    -and ($null -ne $semanticData.total) -and ($null -ne $semanticData.items)
+$semanticDetail = "HTTP {0}" -f $semanticResp.StatusCode
+if ($semanticPassed) {
+    $semanticDetail = $semanticDetail + (", total={0}, columns={1}" -f $semanticData.total, @($semanticData.columns).Count)
+}
+Add-Result -Name 'Phase4A-语义视图查询' -Passed $semanticPassed -ElapsedMs $semanticResp.ElapsedMs -Detail $semanticDetail
+
+$dqRulesResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' -Path '/api/v1/platform/dq/rules' -Token $token
+$dqRuleCount = 0
+if ($dqRulesResp.Json -and $dqRulesResp.Json.data) { $dqRuleCount = @($dqRulesResp.Json.data).Count }
+$dqRulesPassed = ($dqRulesResp.StatusCode -eq 200) -and ("$($dqRulesResp.Json.code)" -eq '0') -and ($dqRuleCount -ge 4)
+Add-Result -Name 'Phase4A-数据质量探针规则' -Passed $dqRulesPassed -ElapsedMs $dqRulesResp.ElapsedMs `
+    -Detail ("HTTP {0}, rules={1}" -f $dqRulesResp.StatusCode, $dqRuleCount)
+
+$dqRunResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'POST' -Path '/api/v1/platform/dq/run' -Token $token -Body @{}
+$dqRunId = ''
+$dqRunRuleCount = 0
+if ($dqRunResp.Json -and $dqRunResp.Json.data) {
+    if ($null -ne $dqRunResp.Json.data.runId) { $dqRunId = "$($dqRunResp.Json.data.runId)" }
+    if ($dqRunResp.Json.data.rules) { $dqRunRuleCount = @($dqRunResp.Json.data.rules).Count }
+}
+$dqLatestResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' -Path '/api/v1/platform/dq/runs/latest' -Token $token
+$dqLatestId = ''
+if ($dqLatestResp.Json -and $dqLatestResp.Json.data -and $null -ne $dqLatestResp.Json.data.runId) {
+    $dqLatestId = "$($dqLatestResp.Json.data.runId)"
+}
+$dqRunPassed = ($dqRunResp.StatusCode -eq 200) -and ("$($dqRunResp.Json.code)" -eq '0') `
+    -and ($dqRunId -ne '') -and ($dqRunRuleCount -ge 4) `
+    -and ($dqLatestResp.StatusCode -eq 200) -and ("$($dqLatestResp.Json.code)" -eq '0') `
+    -and ($dqLatestId -eq $dqRunId)
+Add-Result -Name 'Phase4A-数据质量探针巡检与最新结果' -Passed $dqRunPassed `
+    -ElapsedMs ($dqRunResp.ElapsedMs + $dqLatestResp.ElapsedMs) `
+    -Detail ("runId={0}, rules={1}, latestRunId={2}" -f $dqRunId, $dqRunRuleCount, $dqLatestId)
+
+$packExportResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'POST' -Path '/api/v1/platform/config-packs/export' `
+    -Token $token -Body @{ packName = 'smoke-pack' }
+$packData = $null
+if ($packExportResp.Json -and $packExportResp.Json.data) { $packData = $packExportResp.Json.data }
+$packChecksum = ''
+if ($null -ne $packData -and $null -ne $packData.checksum) { $packChecksum = "$($packData.checksum)" }
+$packExportPassed = ($packExportResp.StatusCode -eq 200) -and ("$($packExportResp.Json.code)" -eq '0') `
+    -and ($packChecksum.Length -eq 64) -and ($null -ne $packData.payload)
+Add-Result -Name 'Phase4A-标品配置包导出' -Passed $packExportPassed -ElapsedMs $packExportResp.ElapsedMs `
+    -Detail ("HTTP {0}, checksumLen={1}" -f $packExportResp.StatusCode, $packChecksum.Length)
+
+$packDryPassed = $false
+$packDryMs = 0
+$packDryDetail = '配置包导出失败，跳过 Dry-Run'
+if ($packExportPassed) {
+    $packDryResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'POST' -Path '/api/v1/platform/config-packs/import/dry-run' `
+        -Token $token -Body $packData
+    $packDryMs = $packDryResp.ElapsedMs
+    $drySummary = $null
+    if ($packDryResp.Json -and $packDryResp.Json.data) { $drySummary = $packDryResp.Json.data.summary }
+    $packDryPassed = ($packDryResp.StatusCode -eq 200) -and ("$($packDryResp.Json.code)" -eq '0') `
+        -and ($null -ne $drySummary) -and ([int]$drySummary.added -eq 0) -and ([int]$drySummary.modified -eq 0)
+    $packDryDetail = ("HTTP {0}, added={1}, modified={2}, unchanged={3}" -f $packDryResp.StatusCode, `
+            $(if ($drySummary) { $drySummary.added } else { 'n/a' }), `
+            $(if ($drySummary) { $drySummary.modified } else { 'n/a' }), `
+            $(if ($drySummary) { $drySummary.unchanged } else { 'n/a' }))
+}
+Add-Result -Name 'Phase4A-标品配置包 Dry-Run 差分' -Passed $packDryPassed -ElapsedMs $packDryMs -Detail $packDryDetail
+
+$narrowOverviewResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' `
+    -Path '/api/v1/monitoring/runtime/overview/summary?bizDate=2026-12-30' -Token $token
+$narrowOverviewCodeOk = ($narrowOverviewResp.Content -match '"code"\s*:\s*"0"')
+$narrowOverviewPassed = ($narrowOverviewResp.StatusCode -eq 200) -and $narrowOverviewCodeOk `
+    -and ($narrowOverviewResp.Json -ne $null) -and ($narrowOverviewResp.Json.data -ne $null)
+Add-Result -Name 'Phase4A-窄表看板-监控概览' -Passed $narrowOverviewPassed -ElapsedMs $narrowOverviewResp.ElapsedMs `
+    -Detail ("HTTP {0}" -f $narrowOverviewResp.StatusCode)
+
+$narrowRankResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' `
+    -Path '/api/v1/performance/winrate/summary?portId=DEMO_PTL_001&bizDate=2026-12-30' -Token $token
+$narrowRankCodeOk = ($narrowRankResp.Content -match '"code"\s*:\s*"0"')
+$narrowRankPassed = ($narrowRankResp.StatusCode -eq 200) -and $narrowRankCodeOk
+Add-Result -Name 'Phase4A-窄表看板-绩效排名' -Passed $narrowRankPassed -ElapsedMs $narrowRankResp.ElapsedMs `
+    -Detail ("HTTP {0}, codeOk={1}" -f $narrowRankResp.StatusCode, $narrowRankCodeOk)
+
+$narrowStressPassed = $false
+$narrowStressMs = 0
+$narrowStressDetail = '压测任务未成功，跳过窄表压测摘要校验'
+if ($stressTaskId) {
+    $narrowStressResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' `
+        -Path ("/api/v1/stresstest/results/{0}/portfolios" -f $stressTaskId) -Token $token
+    $narrowStressMs = $narrowStressResp.ElapsedMs
+    $narrowStressPassed = ($narrowStressResp.StatusCode -eq 200) -and ("$($narrowStressResp.Json.code)" -eq '0') `
+        -and ($narrowStressResp.Json.data -ne $null)
+    $narrowStressDetail = ("HTTP {0}" -f $narrowStressResp.StatusCode)
+}
+Add-Result -Name 'Phase4A-窄表看板-压测摘要' -Passed $narrowStressPassed -ElapsedMs $narrowStressMs -Detail $narrowStressDetail
+
 # ------------------------------------------------------------------ Summary
 $script:TotalWatch.Stop()
 $failed = @($script:Results | Where-Object { -not $_.Passed })

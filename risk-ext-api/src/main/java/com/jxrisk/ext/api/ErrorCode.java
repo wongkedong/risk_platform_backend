@@ -25,6 +25,7 @@ public enum ErrorCode {
     BATCH_SUBMIT_FAILED("50001", "批处理任务受理失败"),
     BATCH_POLL_TIMEOUT("50002", "批处理状态轮询超时"),
     BATCH_CANCEL_FAILED("50003", "批处理取消失败"),
+    BULKHEAD_REJECTED("50301", "计算资源舱壁繁忙，请稍后重试"),
     ENTITY_DELETE_BLOCKED("61001", "实体被下游引用，禁止删除"),
     UNAUTHENTICATED("70001", "未登录或登录已过期"),
     TOKEN_INVALID("70002", "访问令牌无效或已过期"),

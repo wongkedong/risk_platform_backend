@@ -74,6 +74,7 @@ public class GlobalExceptionHandler {
             case ENTITY_DELETE_BLOCKED -> HttpStatus.CONFLICT;
             case ACCOUNT_LOCKED -> HttpStatus.LOCKED;
             case CACHE_DEGRADED -> HttpStatus.SERVICE_UNAVAILABLE;
+            case BULKHEAD_REJECTED -> HttpStatus.TOO_MANY_REQUESTS;
             case FIN_TIMEOUT, BATCH_POLL_TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;
             case FIN_UNREACHABLE -> HttpStatus.BAD_GATEWAY;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;

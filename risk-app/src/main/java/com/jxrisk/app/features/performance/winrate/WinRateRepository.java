@@ -1,6 +1,8 @@
 package com.jxrisk.app.features.performance.winrate;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,6 +35,16 @@ public class WinRateRepository {
     public static final String TABLE_PERFORM = "tag_ptl_perform_daily";
     public static final String TABLE_RISK = "tag_ptl_risk_daily";
     public static final String TABLE_FIN = "tag_ptl_fin_daily";
+    public static final String NARROW_RANK_TABLE = "ads_performance_rank_narrow";
+
+    private static final List<String> NARROW_PERFORM_METRICS = List.of(
+            "PORT_RETURN_1D", "PORT_RETURN_1Y", "SHARPE_1M", "SHARPE_1Y",
+            "SHARP_RTIO_THIS", "NET_CHANGE", "NET_CHANGE_PERCENT", "TOTAL_RETURN");
+
+    private static final List<String> NARROW_RISK_METRICS = List.of(
+            "WIN_RATE_1M", "WIN_RATE_12M", "WIN_RATE_1Y", "WIN_RATE_TIC",
+            "MAX_DRAWDOWN_1M", "MAX_DRAWDOWN_1Y", "MAX_DRAWDOWN_TIC",
+            "MAXDD_AMT_1M", "STD_1M", "SEMIVAR_1M");
 
     public static final List<String> PERFORM_SUMMARY_COLUMNS = List.of(
             "PORT_ID", "VALID_DATE", "PORT_RETURN_1D", "PORT_RETURN_1M", "PORT_RETURN_3M",
@@ -83,12 +95,28 @@ public class WinRateRepository {
     private static final String SELECT_METRICS_RISK = String.join(", ", METRICS_RISK_COLUMNS);
 
     private final JdbcTemplate ckJdbc;
+    private final boolean narrowViewsEnabled;
 
     public WinRateRepository(@Qualifier("clickHouseJdbcTemplate") JdbcTemplate ckJdbc) {
+        this(ckJdbc, true);
+    }
+
+    @Autowired
+    public WinRateRepository(@Qualifier("clickHouseJdbcTemplate") JdbcTemplate ckJdbc,
+                             @Value("${platform.clickhouse.narrow-views-enabled:true}")
+                             boolean narrowViewsEnabled) {
         this.ckJdbc = ckJdbc;
+        this.narrowViewsEnabled = narrowViewsEnabled;
     }
 
     public List<Map<String, Object>> findPerformSummary(List<String> portIds, LocalDate bizDate) {
+        if (narrowViewsEnabled) {
+            List<Map<String, Object>> narrow = findNarrowSummary(
+                    portIds, bizDate, NARROW_PERFORM_METRICS);
+            if (!narrow.isEmpty()) {
+                return narrow;
+            }
+        }
         List<Object> args = new ArrayList<>();
         String where = buildDateWhere(portIds, bizDate, args);
         String sql = "SELECT " + SELECT_PERFORM_SUMMARY + " FROM " + TABLE_PERFORM + where
@@ -97,11 +125,39 @@ public class WinRateRepository {
     }
 
     public List<Map<String, Object>> findRiskSummary(List<String> portIds, LocalDate bizDate) {
+        if (narrowViewsEnabled) {
+            List<Map<String, Object>> narrow = findNarrowSummary(
+                    portIds, bizDate, NARROW_RISK_METRICS);
+            if (!narrow.isEmpty()) {
+                return narrow;
+            }
+        }
         List<Object> args = new ArrayList<>();
         String where = buildDateWhere(portIds, bizDate, args);
         String sql = "SELECT " + SELECT_RISK_SUMMARY + " FROM " + TABLE_RISK + where
                 + " ORDER BY PORT_ID, VALID_DATE DESC";
         return queryQuietly(sql, RISK_SUMMARY_COLUMNS, args);
+    }
+
+    public List<Map<String, Object>> findNarrowSummary(List<String> portIds, LocalDate bizDate,
+                                                       List<String> metrics) {
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT PORT_ID, VALID_DATE");
+        for (String metric : metrics) {
+            sql.append(", max(").append(metric).append(") AS ").append(metric);
+        }
+        sql.append(" FROM ").append(NARROW_RANK_TABLE).append(" WHERE 1 = 1");
+        appendPortFilter(sql, args, portIds);
+        if (bizDate != null) {
+            sql.append(" AND VALID_DATE <= ?");
+            args.add(bizDate);
+        }
+        sql.append(" GROUP BY PORT_ID, VALID_DATE ORDER BY PORT_ID, VALID_DATE DESC");
+        List<String> columns = new ArrayList<>();
+        columns.add("PORT_ID");
+        columns.add("VALID_DATE");
+        columns.addAll(metrics);
+        return queryQuietly(sql.toString(), columns, args);
     }
 
     public List<Map<String, Object>> findFinSummary(List<String> portIds, LocalDate bizDate) {

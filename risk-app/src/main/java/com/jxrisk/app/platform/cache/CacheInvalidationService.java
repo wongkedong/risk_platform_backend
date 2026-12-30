@@ -45,6 +45,7 @@ public class CacheInvalidationService {
     private final LongSupplier nanoClock;
     private final ConcurrentMap<String, Long> lastL2Nanos = new ConcurrentHashMap<>();
     private final List<InvalidationRecord> history = new CopyOnWriteArrayList<>();
+    private volatile CacheInvalidationBroadcaster broadcaster;
 
     public CacheInvalidationService(ResultCacheSpi cache) {
         this(cache, null, System::nanoTime);
@@ -65,6 +66,11 @@ public class CacheInvalidationService {
         this.nanoClock = nanoClock == null ? System::nanoTime : nanoClock;
     }
 
+    @Autowired(required = false)
+    public void setBroadcaster(CacheInvalidationBroadcaster broadcaster) {
+        this.broadcaster = broadcaster;
+    }
+
     /**
      * Handles a domain event. Only successful events invalidate cached data.
      */
@@ -72,6 +78,17 @@ public class CacheInvalidationService {
         if (event == null) {
             return null;
         }
+        InvalidationRecord result = handleEventInternal(event);
+        if (result != null && !"SKIPPED".equals(result.level())) {
+            CacheInvalidationBroadcaster current = broadcaster;
+            if (current != null) {
+                current.broadcast(event, result.tags(), result.affectedTables(), result.bizDates());
+            }
+        }
+        return result;
+    }
+
+    private InvalidationRecord handleEventInternal(DomainEvent event) {
         String state = event.state() == null ? "" : event.state().trim().toUpperCase(Locale.ROOT);
         if (!DomainEvent.STATE_SUCCEEDED.equals(state) && !DomainEvent.STATE_PARTIAL.equals(state)) {
             return record(new InvalidationRecord(
