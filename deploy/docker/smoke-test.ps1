@@ -268,7 +268,12 @@ $pageProbes = @(
     @{ Name = '监控指标'; Path = '/api/v1/monitoring/config/indicators?page=1&pageSize=20' },
     @{ Name = '整改'; Path = '/api/v1/monitoring/runtime/rectifications?page=1&pageSize=20' },
     @{ Name = '五级分类'; Path = '/api/v1/fivelevel/classifications?page=1&pageSize=20' },
-    @{ Name = '三单'; Path = '/api/v1/threelist/summary?page=1&pageSize=20' }
+    @{ Name = '三单'; Path = '/api/v1/threelist/summary?page=1&pageSize=20' },
+    @{ Name = '绩效规模分档'; Path = '/api/v1/performance/scale-configs' },
+    @{ Name = '绩效同业组'; Path = '/api/v1/performance/competition-groups?page=1&pageSize=10' },
+    @{ Name = '绩效胜率时序'; Path = '/api/v1/performance/winrate/timeseries?portId=DEMO_PTL_001&startDate=2026-12-03&endDate=2026-12-30' },
+    @{ Name = '绩效收益分解'; Path = '/api/v1/performance/attribution/contributions?portId=DEMO_PTL_001&bizDate=2026-12-30' },
+    @{ Name = '绩效报告列表'; Path = '/api/v1/performance/reports/panels' }
 )
 
 $index = 0
@@ -301,6 +306,143 @@ $unauth = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' -Path '/api/v1/platf
 $unauthPassed = ($unauth.StatusCode -eq 401)
 Add-Result -Name '安全-未认证请求返回 401' -Passed $unauthPassed -ElapsedMs $unauth.ElapsedMs `
     -Detail ("HTTP {0}" -f $unauth.StatusCode)
+
+# ------------------------------------------------------------------ 6. Phase 3D stress-test probes
+$scenarioResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' -Path '/api/v1/stresstest/config/scenarios' -Token $token
+$scenarioList = @()
+if ($scenarioResp.Json -and $scenarioResp.Json.data) {
+    $scenarioList = @($scenarioResp.Json.data)
+}
+$scenarioId = $null
+foreach ($item in $scenarioList) {
+    if ("$($item.scenarioCode)" -eq 'ST_SCENE_RATE_50BP') { $scenarioId = $item.id }
+}
+$scenarioPassed = ($scenarioResp.StatusCode -eq 200) -and ($scenarioList.Count -gt 0) -and ($null -ne $scenarioId)
+Add-Result -Name '压测-情景列表' -Passed $scenarioPassed -ElapsedMs $scenarioResp.ElapsedMs `
+    -Detail ("HTTP {0}, scenarios={1}" -f $scenarioResp.StatusCode, $scenarioList.Count)
+
+$templateResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' -Path '/api/v1/stresstest/config/templates' -Token $token
+$templateList = @()
+if ($templateResp.Json -and $templateResp.Json.data) {
+    $templateList = @($templateResp.Json.data)
+}
+$templateId = $null
+foreach ($item in $templateList) {
+    if ("$($item.templateCode)" -eq 'ST_TPL_RATE') { $templateId = $item.id }
+}
+$templatePassed = ($templateResp.StatusCode -eq 200) -and ($templateList.Count -gt 0) -and ($null -ne $templateId)
+Add-Result -Name '压测-模板列表' -Passed $templatePassed -ElapsedMs $templateResp.ElapsedMs `
+    -Detail ("HTTP {0}, templates={1}" -f $templateResp.StatusCode, $templateList.Count)
+
+$stressTaskId = ''
+$stressSubmitPassed = $false
+$stressSubmitMs = 0
+$stressSubmitDetail = '前置情景/模板未就绪'
+if ($scenarioPassed -and $templatePassed) {
+    $stressBody = @{
+        templateId = $templateId
+        scenarioId = $scenarioId
+        portIds = @('DEMO_PTL_001')
+        bizDate = '2026-12-30'
+        engineType = 'local-deterministic'
+    }
+    $stressSubmit = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'POST' -Path '/api/v1/stresstest/tasks' `
+        -Token $token -Body $stressBody
+    $stressSubmitMs = $stressSubmit.ElapsedMs
+    if ($stressSubmit.Json -and $stressSubmit.Json.data -and $stressSubmit.Json.data.taskId) {
+        $stressTaskId = "$($stressSubmit.Json.data.taskId)"
+    }
+    $stressSubmitPassed = ($stressSubmit.StatusCode -eq 200) -and ("$($stressSubmit.Json.code)" -eq '0') `
+        -and ($stressTaskId -ne '')
+    $stressSubmitDetail = ("HTTP {0}, taskId={1}" -f $stressSubmit.StatusCode, $stressTaskId)
+} else {
+    $stressSubmitMs = 0
+}
+Add-Result -Name '压测-提交 local-deterministic 任务' -Passed $stressSubmitPassed -ElapsedMs $stressSubmitMs `
+    -Detail $stressSubmitDetail
+
+$stressTaskStatus = ''
+$stressTaskProgress = 0
+$stressPollWatch = [System.Diagnostics.Stopwatch]::StartNew()
+if ($stressTaskId) {
+    $stressPollDeadline = (Get-Date).AddSeconds([Math]::Max($TimeoutSec, 30))
+    while ((Get-Date) -lt $stressPollDeadline) {
+        $stressTaskResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' `
+            -Path ("/api/v1/stresstest/tasks/{0}" -f $stressTaskId) -Token $token
+        if ($stressTaskResp.StatusCode -eq 200 -and $stressTaskResp.Json -and $stressTaskResp.Json.data) {
+            $stressTaskStatus = "$($stressTaskResp.Json.data.status)"
+            try { $stressTaskProgress = [int]$stressTaskResp.Json.data.progress } catch { $stressTaskProgress = 0 }
+            if ($stressTaskStatus -eq 'SUCCEEDED' -or $stressTaskStatus -eq 'FAILED' `
+                    -or $stressTaskStatus -eq 'CANCELLED' -or $stressTaskStatus -eq 'TIMEOUT') {
+                break
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+}
+$stressPollWatch.Stop()
+$stressPollPassed = ($stressTaskStatus -eq 'SUCCEEDED') -and ($stressTaskProgress -eq 100)
+Add-Result -Name '压测-轮询任务至 SUCCEEDED' -Passed $stressPollPassed `
+    -ElapsedMs ([math]::Round($stressPollWatch.Elapsed.TotalMilliseconds, 1)) `
+    -Detail ("status={0}, progress={1}" -f $stressTaskStatus, $stressTaskProgress)
+
+$stressResultPassed = $false
+$stressResultMs = 0
+$stressResultDetail = '任务未成功，跳过结果校验'
+if ($stressPollPassed) {
+    $portfolioResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' `
+        -Path ("/api/v1/stresstest/results/{0}/portfolios" -f $stressTaskId) -Token $token
+    $assetResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' `
+        -Path ("/api/v1/stresstest/results/{0}/assets?page=1&pageSize=10" -f $stressTaskId) -Token $token
+    $explainResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'GET' `
+        -Path ("/api/v1/stresstest/results/{0}/explain?portId=DEMO_PTL_001&indId=NET_VALUE_FALL_AMT" -f $stressTaskId) `
+        -Token $token
+    $portfolioCount = 0
+    if ($portfolioResp.Json -and $portfolioResp.Json.data -and $portfolioResp.Json.data.items) {
+        $portfolioCount = @($portfolioResp.Json.data.items).Count
+    }
+    $assetCount = 0
+    if ($assetResp.Json -and $assetResp.Json.data -and $assetResp.Json.data.items) {
+        $assetCount = @($assetResp.Json.data.items).Count
+    }
+    $calcProc = ''
+    if ($explainResp.Json -and $explainResp.Json.data -and $null -ne $explainResp.Json.data.calcProc) {
+        $calcProc = "$($explainResp.Json.data.calcProc)"
+    }
+    $stressResultMs = $portfolioResp.ElapsedMs + $assetResp.ElapsedMs + $explainResp.ElapsedMs
+    $stressResultPassed = ($portfolioResp.StatusCode -eq 200) -and ("$($portfolioResp.Json.code)" -eq '0') `
+        -and ($portfolioCount -gt 0) -and ($assetResp.StatusCode -eq 200) -and ("$($assetResp.Json.code)" -eq '0') `
+        -and ($assetCount -gt 0) -and ($explainResp.StatusCode -eq 200) -and ("$($explainResp.Json.code)" -eq '0') `
+        -and ($calcProc -ne '')
+    $stressResultDetail = ("portfolios={0}, assets={1}, calcProcLen={2}" -f `
+            $portfolioCount, $assetCount, $calcProc.Length)
+}
+Add-Result -Name '压测-结果与 CALC_PROC 校验' -Passed $stressResultPassed -ElapsedMs $stressResultMs -Detail $stressResultDetail
+
+$factorBody = @{
+    portId = 'DEMO_PTL_001'
+    bizDate = '2026-12-30'
+    factorType = 'RATE'
+    baseNav = 1000000
+    modifiedDuration = 4
+    shockBp = 50
+}
+$factorResp = Invoke-SmokeApi -BaseUrl $PortalUrl -Method 'POST' -Path '/api/v1/stresstest/factor-calc/simulate' `
+    -Token $token -Body $factorBody
+$factorPnl = $null
+$factorCalcProc = ''
+if ($factorResp.Json -and $factorResp.Json.data) {
+    if ($null -ne $factorResp.Json.data.pnl) { $factorPnl = $factorResp.Json.data.pnl }
+    if ($null -ne $factorResp.Json.data.calcProc) { $factorCalcProc = "$($factorResp.Json.data.calcProc)" }
+}
+$factorPnlOk = $false
+if ($null -ne $factorPnl) {
+    try { $factorPnlOk = ([math]::Abs([decimal]$factorPnl - [decimal]'-20000.000000') -le 0.000001) } catch { $factorPnlOk = $false }
+}
+$factorPassed = ($factorResp.StatusCode -eq 200) -and ("$($factorResp.Json.code)" -eq '0') `
+    -and $factorPnlOk -and ($factorCalcProc -ne '')
+Add-Result -Name '压测-factor-calc/simulate 试算' -Passed $factorPassed -ElapsedMs $factorResp.ElapsedMs `
+    -Detail ("HTTP {0}, pnl={1}, calcProcLen={2}" -f $factorResp.StatusCode, $factorPnl, $factorCalcProc.Length)
 
 # ------------------------------------------------------------------ Summary
 $script:TotalWatch.Stop()

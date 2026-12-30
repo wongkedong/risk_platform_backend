@@ -81,6 +81,11 @@ features:
     enabled: ${FEATURES_FIVELEVEL_ENABLED:true}
   threelist:
     enabled: ${FEATURES_THREELIST_ENABLED:true}
+  performance:
+    enabled: ${FEATURES_PERFORMANCE_ENABLED:true}
+  strestest:
+    enabled: ${FEATURES_STRESSTEST_ENABLED:true}
+    default-engine: ${FEATURES_STRESSTEST_DEFAULT_ENGINE:local-deterministic}
   integration:
     enabled: ${FEATURES_INTEGRATION_ENABLED:true}
     risk-inbound:

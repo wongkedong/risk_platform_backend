@@ -1,0 +1,12 @@
+{
+  "columns": [
+    {"name": "PORT_ID", "category": "ID", "logicalType": "VARCHAR"},
+    {"name": "BIZ_DATE", "category": "DATE", "logicalType": "DATE", "datePatterns": ["yyyy-MM-dd", "yyyyMMdd"]},
+    {"name": "IND_CODE", "category": "ID", "logicalType": "VARCHAR"},
+    {"name": "IND_VALUE", "category": "RATIO", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8},
+    {"name": "FIVE_LEVEL", "category": "STRING", "logicalType": "VARCHAR"},
+    {"name": "FIVE_LEVEL_BALANCE", "category": "AMOUNT", "logicalType": "DECIMAL", "precision": 30, "scale": 8, "outputScale": 2},
+    {"name": "THREELIST_EXPOSURE", "category": "AMOUNT", "logicalType": "DECIMAL", "precision": 30, "scale": 8, "outputScale": 2},
+    {"name": "THREELIST_CATEGORY", "category": "STRING", "logicalType": "VARCHAR"}
+  ]
+}

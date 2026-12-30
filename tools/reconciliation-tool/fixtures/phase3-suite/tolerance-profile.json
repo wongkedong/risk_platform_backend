@@ -1,0 +1,11 @@
+{
+  "description": "Phase 3 全域金融精度对账统一容差配置（金额<=0.01，比率/收益率<=1e-6，日期/枚举零容差）",
+  "categories": {
+    "AMOUNT": {"absTol": "0.01", "relTol": "0"},
+    "RATE": {"absTol": "1e-6", "relTol": "0"},
+    "RATIO": {"absTol": "1e-6", "relTol": "0"},
+    "DATE": {"absTol": "0", "relTol": "0"},
+    "STRING": {"absTol": "0", "relTol": "0"},
+    "ID": {"absTol": "0", "relTol": "0"}
+  }
+}

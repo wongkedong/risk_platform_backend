@@ -81,6 +81,11 @@ features:
     enabled: true
   fivelevel:
     enabled: true
+  performance:
+    enabled: true
+  strestest:
+    enabled: true
+    default-engine: local-deterministic
   integration:
     enabled: true
     risk-inbound:

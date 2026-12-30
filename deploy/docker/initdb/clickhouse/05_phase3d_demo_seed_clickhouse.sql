@@ -1,0 +1,147 @@
+-- Phase 3D Task 4: idempotent synthetic demo seed for ClickHouse stress-test read models.
+-- Business date is aligned with MySQL sys_date / jxu_sys_date: 2026-12-30.
+-- Seeds the historical testId ST_DEMO_HIST_001 (matching MySQL st_task_run.task_id) for
+-- tag_st_port_ind_value, tag_st_asset_ind_value, tag_st_port_ind_value_exp (incl. CALC_PROC)
+-- and tag_ptl_liquidity_risk. All CollapsingMergeTree inserts set _sign = 1 explicitly.
+USE chdb;
+
+-- Reset only the Phase 3D demo target tables so re-running the script stays idempotent.
+TRUNCATE TABLE IF EXISTS chdb.tag_st_port_ind_value;
+TRUNCATE TABLE IF EXISTS chdb.tag_st_asset_ind_value;
+TRUNCATE TABLE IF EXISTS chdb.tag_st_port_ind_value_exp;
+TRUNCATE TABLE IF EXISTS chdb.tag_ptl_liquidity_risk;
+
+-- ============================================================
+-- 1. tag_st_port_ind_value (72 columns, non-null NEXT_OPEN_START_DATE)
+--    Preserves legacy spellings AVG_REMAIN_DURAION_CTH / P_INVESTER_PERCENT / I_INVESTER_PERCENT
+-- ============================================================
+INSERT INTO chdb.tag_st_port_ind_value
+(`TEST_ID`, `PORT_ID`, `NET_ASSET`, `ZHG_FULL_MV`, `LEVER_RATIO`, `NEXT_OPEN_START_DATE`,
+ `REDEEM_RATIO_LIGHT`, `REDEEM_RATIO_MIDDLE`, `REDEEM_RATIO_HEAVY`,
+ `NV_FALL_AMT_LIGHT`, `NV_FALL_AMT_MIDDLE`, `NV_FALL_AMT_HEAVY`,
+ `NET_VALUE_FALL_LIGHT`, `NET_VALUE_FALL_MIDDLE`, `NET_VALUE_FALL_HEAVY`,
+ `PRESS_NV_LIGHT`, `PRESS_NV_MIDDLE`, `PRESS_NV_HEAVY`,
+ `FLOW_COMP_IND_LIGHT`, `FLOW_COMP_IND_MIDDLE`, `FLOW_COMP_IND_HEAVY`,
+ `AVG_REMAIN_DURAION_CTH`, `AVG_REMAIN_DURAION`, `P_INVESTER_PERCENT`, `I_INVESTER_PERCENT`,
+ `INPUT_TYPE`, `CREATE_USER`, `CREATE_TIME`, `UPDATE_USER`, `UPDATE_TIME`, `REMARK`, `_sign`)
+VALUES
+('ST_DEMO_HIST_001', 'DEMO_PTL_001', '1069000.000000', '0.000000', '1.000000', '2026-12-30',
+ '0.125000', '0.250000', '0.375000',
+ '-16035.000000', '-32070.000000', '-48105.000000',
+ '-0.015000', '-0.030000', '-0.045000',
+ '1052965.000000', '1036930.000000', '1020895.000000',
+ '7.360000', '3.680000', '2.453333',
+ '3.000000', '3.000000', '0.300000', '0.700000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 'scenarioType=RATE', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_002', '1119000.000000', '0.000000', '1.000000', '2026-12-30',
+ '0.125000', '0.250000', '0.375000',
+ '-16785.000000', '-33570.000000', '-50355.000000',
+ '-0.015000', '-0.030000', '-0.045000',
+ '1102215.000000', '1085430.000000', '1068645.000000',
+ '7.360000', '3.680000', '2.453333',
+ '3.000000', '3.000000', '0.300000', '0.700000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 'scenarioType=RATE', 1);
+
+-- ============================================================
+-- 2. tag_st_asset_ind_value (57 columns, non-null MDATE, preserves OUPON_SPECIES)
+-- ============================================================
+INSERT INTO chdb.tag_st_asset_ind_value
+(`TEST_ID`, `PORT_ID`, `SEC_ID`, `CODE`, `MDATE`, `ST_OBJ_TYPE`,
+ `LIQ_COEF_TYPE`, `LIQ_COEF_LIGHT`, `FULL_MV`, `M_DURATION`, `DAY_BETA`,
+ `NV_FALL_AMT_LIGHT`, `NV_FALL_AMT_MIDDLE`, `NV_FALL_AMT_HEAVY`,
+ `NET_VALUE_FALL_LIGHT`, `NET_VALUE_FALL_MIDDLE`, `NET_VALUE_FALL_HEAVY`,
+ `PRESS_NV_LIGHT`, `PRESS_NV_MIDDLE`, `PRESS_NV_HEAVY`,
+ `ESTIMATE_LOSS_LIGHT`, `ESTIMATE_LOSS_MIDDLE`, `ESTIMATE_LOSS_HEAVY`,
+ `OUPON_SPECIES`, `INPUT_TYPE`, `CREATE_USER`, `CREATE_TIME`, `UPDATE_USER`, `UPDATE_TIME`, `REMARK`, `_sign`)
+VALUES
+('ST_DEMO_HIST_001', 'DEMO_PTL_001', 'DEMO_PTL_001_BOND', 'BOND', '2029-12-30', 'BOND',
+ 'BOND', '0.950000', '1069000.000000', '3.000000', '0.000000',
+ '-16035.000000', '-32070.000000', '-48105.000000',
+ '-0.015000', '-0.030000', '-0.045000',
+ '1052965.000000', '1036930.000000', '1020895.000000',
+ '16035.000000', '32070.000000', '48105.000000',
+ '固定利率', 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 'portfolio=DEMO_PTL_001', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_002', 'DEMO_PTL_002_BOND', 'BOND', '2029-12-30', 'BOND',
+ 'BOND', '0.950000', '1119000.000000', '3.000000', '0.000000',
+ '-16785.000000', '-33570.000000', '-50355.000000',
+ '-0.015000', '-0.030000', '-0.045000',
+ '1102215.000000', '1085430.000000', '1068645.000000',
+ '16785.000000', '33570.000000', '50355.000000',
+ '固定利率', 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 'portfolio=DEMO_PTL_002', 1);
+
+-- ============================================================
+-- 3. tag_st_port_ind_value_exp (13 columns, includes CALC_PROC)
+-- ============================================================
+INSERT INTO chdb.tag_st_port_ind_value_exp
+(`TEST_ID`, `PORT_ID`, `CODE`, `IND_ID`, `LEVEL`, `IND_VALUE`, `CALC_PROC`,
+ `INPUT_TYPE`, `CREATE_USER`, `CREATE_TIME`, `UPDATE_USER`, `UPDATE_TIME`, `_sign`)
+VALUES
+('ST_DEMO_HIST_001', 'DEMO_PTL_001', 'RATE', 'NET_VALUE_FALL_AMT', '轻', '-16035.000000',
+ '利率冲击(50bp): Δy=50/10000=0.005000; ΔP=-D_mod×Δy×NAV=-3.000000×0.005000×1069000.000000=-16035.000000; 组合合计ΔP=-16035.000000; 净值变动率=-16035.000000/1069000.000000=-0.015000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_001', 'RATE', 'NET_VALUE_FALL_AMT', '中', '-32070.000000',
+ '利率冲击(100bp): Δy=100/10000=0.010000; ΔP=-D_mod×Δy×NAV=-3.000000×0.010000×1069000.000000=-32070.000000; 组合合计ΔP=-32070.000000; 净值变动率=-32070.000000/1069000.000000=-0.030000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_001', 'RATE', 'NET_VALUE_FALL_AMT', '重', '-48105.000000',
+ '利率冲击(150bp): Δy=150/10000=0.015000; ΔP=-D_mod×Δy×NAV=-3.000000×0.015000×1069000.000000=-48105.000000; 组合合计ΔP=-48105.000000; 净值变动率=-48105.000000/1069000.000000=-0.045000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_001', 'RATE', 'NET_VALUE_FALL_RATE', '轻', '-0.015000',
+ '利率冲击(50bp): Δy=50/10000=0.005000; ΔP=-D_mod×Δy×NAV=-3.000000×0.005000×1069000.000000=-16035.000000; 净值变动率=-16035.000000/1069000.000000=-0.015000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_001', 'RATE', 'FLOW_COMP_IND', '轻', '7.360000',
+ '流动性赎回冲击(12.5%): 赎回金额=NAV×赎回率=1069000.000000×0.125000=133625.000000; 可变现金额=NAV×折算系数=1069000.000000×0.920000=983480.000000; 覆盖率=可变现金额/赎回金额=7.360000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_002', 'RATE', 'NET_VALUE_FALL_AMT', '轻', '-16785.000000',
+ '利率冲击(50bp): Δy=50/10000=0.005000; ΔP=-D_mod×Δy×NAV=-3.000000×0.005000×1119000.000000=-16785.000000; 组合合计ΔP=-16785.000000; 净值变动率=-16785.000000/1119000.000000=-0.015000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_002', 'RATE', 'NET_VALUE_FALL_AMT', '中', '-33570.000000',
+ '利率冲击(100bp): Δy=100/10000=0.010000; ΔP=-D_mod×Δy×NAV=-3.000000×0.010000×1119000.000000=-33570.000000; 组合合计ΔP=-33570.000000; 净值变动率=-33570.000000/1119000.000000=-0.030000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_002', 'RATE', 'NET_VALUE_FALL_AMT', '重', '-50355.000000',
+ '利率冲击(150bp): Δy=150/10000=0.015000; ΔP=-D_mod×Δy×NAV=-3.000000×0.015000×1119000.000000=-50355.000000; 组合合计ΔP=-50355.000000; 净值变动率=-50355.000000/1119000.000000=-0.045000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_002', 'RATE', 'NET_VALUE_FALL_RATE', '轻', '-0.015000',
+ '利率冲击(50bp): Δy=50/10000=0.005000; ΔP=-D_mod×Δy×NAV=-3.000000×0.005000×1119000.000000=-16785.000000; 净值变动率=-16785.000000/1119000.000000=-0.015000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1),
+('ST_DEMO_HIST_001', 'DEMO_PTL_002', 'RATE', 'FLOW_COMP_IND', '轻', '7.360000',
+ '流动性赎回冲击(12.5%): 赎回金额=NAV×赎回率=1119000.000000×0.125000=139875.000000; 可变现金额=NAV×折算系数=1119000.000000×0.920000=1029480.000000; 覆盖率=可变现金额/赎回金额=7.360000',
+ 'STRESSTEST', 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 1);
+
+-- ============================================================
+-- 4. tag_ptl_liquidity_risk (82 columns, non-null audit keys + PENETRATE_CLASS)
+-- ============================================================
+INSERT INTO chdb.tag_ptl_liquidity_risk
+(`PORT_ID`, `VALID_DATE`, `CASH_MV`, `CASH_RATIO`, `TB_MV_1Y`, `TB_RATIO_1Y`,
+ `CBB_MV_1Y`, `CBB_RATIO_1Y`, `PFB_MV_1Y`, `PFB_RATIO_1Y`,
+ `CASH_TCPBOND_MV`, `CASH_TCPBOND_RATIO`, `CASH_TCPBOND_OTHER_MV_5D`, `CASH_TCPBOND_OTHER_RATIO_5D`,
+ `REPO_MV_7D`, `REPO_RATIO_7D`, `DEPOSIT_MV_7D`, `DEPOSIT_RATIO_7D`,
+ `DEPOSIT_RECEIPT_MV`, `DEPOSIT_RECEIPT_RATIO`, `ASSET_MV_7D`, `ASSET_RATIO_7D`,
+ `LEVER_RATIO`, `AVG_REMAIN_MATURITY`, `AVG_REMAIN_DURAION`,
+ `INVESTER_RATIO_TOP10`, `INVESTER_RATIO_TOP1`, `NET_RED_PERCENT`, `NET_RED_10PER`,
+ `NET_RED_HIS_MAX`, `LIMIT_LIQUIDITY_MV`, `LIMIT_LIQUIDITY_RATIO`, `LIMIT_LIQUIDITY_MV_NEW`,
+ `OOBJJGJ_RATIO`, `OFOLC_RATIO`, `ZHG_RATIO`, `YFKX_RATIO`,
+ `PENETRATE_CLASS`, `RDPT_PRPN`, `HST_MAX_RDPT_PRPN`,
+ `CREATE_USER`, `CREATE_TIME`, `UPDATE_USER`, `UPDATE_TIME`, `CREATE_DEPT`, `INPUT_TYPE`, `_sign`)
+VALUES
+('DEMO_PTL_001', '2026-12-30', '53500.0000', '0.0500', '123000.0000', '0.1150',
+ '10000.0000', '0.0093', '200000.0000', '0.1871',
+ '386500.0000', '0.3615', '450000.0000', '0.4209',
+ '120000.0000', '0.1123', '60000.0000', '0.0561',
+ '15000.0000', '0.0140', '80000.0000', '0.0748',
+ '1.0000', '2.5000', '3.0000',
+ '0.6500', '0.1800', '0.1250', '0.0800',
+ '0.1500', '700000.0000', '0.6548', '750000.0000',
+ '0.4200', '0.3100', '0.2400', '0.2200',
+ '穿透前', '0.1250', '0.1500',
+ 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 'ROOT', 'DEMO', 1),
+('DEMO_PTL_002', '2026-12-30', '56000.0000', '0.0500', '128000.0000', '0.1144',
+ '11000.0000', '0.0098', '210000.0000', '0.1877',
+ '405000.0000', '0.3620', '470000.0000', '0.4200',
+ '125000.0000', '0.1117', '62000.0000', '0.0554',
+ '16000.0000', '0.0143', '84000.0000', '0.0751',
+ '1.0000', '2.6000', '3.0000',
+ '0.6800', '0.2100', '0.1300', '0.0850',
+ '0.1600', '730000.0000', '0.6524', '780000.0000',
+ '0.4300', '0.3200', '0.2300', '0.2100',
+ '穿透前', '0.1300', '0.1550',
+ 'padmin', '2026-12-30 09:00:00', 'padmin', '2026-12-30 09:00:00', 'ROOT', 'DEMO', 1);

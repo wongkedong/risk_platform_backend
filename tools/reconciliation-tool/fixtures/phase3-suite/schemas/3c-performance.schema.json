@@ -1,0 +1,15 @@
+{
+  "columns": [
+    {"name": "PORT_ID", "category": "ID", "logicalType": "VARCHAR"},
+    {"name": "BIZ_DATE", "category": "DATE", "logicalType": "DATE", "datePatterns": ["yyyy-MM-dd", "yyyyMMdd"]},
+    {"name": "RETURN_1M", "category": "RATE", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8},
+    {"name": "SHARPE_1Y", "category": "RATIO", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8},
+    {"name": "BRINSON_ALLOCATION", "category": "RATE", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8},
+    {"name": "BRINSON_SELECTION", "category": "RATE", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8},
+    {"name": "BRINSON_INTERACTION", "category": "RATE", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8},
+    {"name": "CAMPISI_INCOME", "category": "RATE", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8},
+    {"name": "CAMPISI_TREASURY", "category": "RATE", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8},
+    {"name": "CAMPISI_SPREAD", "category": "RATE", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8},
+    {"name": "CAMPISI_SELECTION", "category": "RATE", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 8}
+  ]
+}

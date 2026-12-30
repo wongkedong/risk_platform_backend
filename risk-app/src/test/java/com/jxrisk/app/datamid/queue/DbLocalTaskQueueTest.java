@@ -78,7 +78,7 @@ class DbLocalTaskQueueTest {
                 .locations("classpath:db/migration")
                 .load()
                 .migrate();
-        assertThat(result.migrationsExecuted).isEqualTo(1);
+        assertThat(result.migrationsExecuted).isEqualTo(2);
         assertThat(result.success).isTrue();
 
         try (Connection conn = fresh.getConnection(); Statement st = conn.createStatement()) {

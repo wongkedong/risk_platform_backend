@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -339,6 +340,7 @@ class FiveLevelSliceTest {
         private JwtTokenProvider jwtTokenProvider;
 
         @Autowired
+        @Qualifier("requestMappingHandlerMapping")
         private RequestMappingHandlerMapping handlerMapping;
 
         @Test

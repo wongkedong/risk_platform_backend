@@ -1,0 +1,89 @@
+{
+  "version": "1.0",
+  "timezone": "Asia/Shanghai",
+  "maxTailRatio": 0.001,
+  "maxTailRows": 20,
+  "approvedKnownBugs": [],
+  "cases": [
+    {
+      "caseId": "PHASE3-SUITE-3A-MASTERDATA",
+      "sampleType": "ADAPTER",
+      "title": "Phase 3A 主数据估值与基准权重对账",
+      "oldFile": "3a-masterdata/old.json",
+      "newFile": "3a-masterdata/new.json",
+      "schemaFile": "schemas/3a-masterdata.schema.json",
+      "dataFormat": "JSON",
+      "keyColumns": ["PORT_ID", "SEC_ID", "BIZ_DATE"],
+      "compareMode": "SET",
+      "ignoreColumns": [],
+      "toleranceProfile": {
+        "AMOUNT": {"absTol": "0.01", "relTol": "0"},
+        "RATE": {"absTol": "1e-6", "relTol": "0"},
+        "RATIO": {"absTol": "1e-6", "relTol": "0"},
+        "DATE": {"absTol": "0", "relTol": "0"},
+        "STRING": {"absTol": "0", "relTol": "0"},
+        "ID": {"absTol": "0", "relTol": "0"}
+      }
+    },
+    {
+      "caseId": "PHASE3-SUITE-3B-MONITORING",
+      "sampleType": "SQL_MODEL",
+      "title": "Phase 3B 监控指标值、五级分类余额与三单敞口对账",
+      "oldFile": "3b-monitoring/old.json",
+      "newFile": "3b-monitoring/new.json",
+      "schemaFile": "schemas/3b-monitoring.schema.json",
+      "dataFormat": "JSON",
+      "keyColumns": ["PORT_ID", "BIZ_DATE", "IND_CODE"],
+      "compareMode": "SET",
+      "ignoreColumns": [],
+      "toleranceProfile": {
+        "AMOUNT": {"absTol": "0.01", "relTol": "0"},
+        "RATE": {"absTol": "1e-6", "relTol": "0"},
+        "RATIO": {"absTol": "1e-6", "relTol": "0"},
+        "DATE": {"absTol": "0", "relTol": "0"},
+        "STRING": {"absTol": "0", "relTol": "0"},
+        "ID": {"absTol": "0", "relTol": "0"}
+      }
+    },
+    {
+      "caseId": "PHASE3-SUITE-3C-PERFORMANCE",
+      "sampleType": "FIN_QUERY",
+      "title": "Phase 3C 绩效收益率、夏普比率、Brinson 与 Campisi 归因对账",
+      "oldFile": "3c-performance/old.json",
+      "newFile": "3c-performance/new.json",
+      "schemaFile": "schemas/3c-performance.schema.json",
+      "dataFormat": "JSON",
+      "keyColumns": ["PORT_ID", "BIZ_DATE"],
+      "compareMode": "SET",
+      "ignoreColumns": [],
+      "toleranceProfile": {
+        "AMOUNT": {"absTol": "0.01", "relTol": "0"},
+        "RATE": {"absTol": "1e-6", "relTol": "0"},
+        "RATIO": {"absTol": "1e-6", "relTol": "0"},
+        "DATE": {"absTol": "0", "relTol": "0"},
+        "STRING": {"absTol": "0", "relTol": "0"},
+        "ID": {"absTol": "0", "relTol": "0"}
+      }
+    },
+    {
+      "caseId": "PHASE3-SUITE-3D-STRESSTEST",
+      "sampleType": "STRESS_ASYNC",
+      "title": "Phase 3D 压测损益、净值回撤与流动性覆盖率对账",
+      "oldFile": "3d-stresstest/old.json",
+      "newFile": "3d-stresstest/new.json",
+      "schemaFile": "schemas/3d-stresstest.schema.json",
+      "dataFormat": "JSON",
+      "keyColumns": ["TEST_ID", "PORT_ID", "BIZ_DATE"],
+      "compareMode": "SET",
+      "ignoreColumns": [],
+      "toleranceProfile": {
+        "AMOUNT": {"absTol": "0.01", "relTol": "0"},
+        "RATE": {"absTol": "1e-6", "relTol": "0"},
+        "RATIO": {"absTol": "1e-6", "relTol": "0"},
+        "DATE": {"absTol": "0", "relTol": "0"},
+        "STRING": {"absTol": "0", "relTol": "0"},
+        "ID": {"absTol": "0", "relTol": "0"}
+      }
+    }
+  ]
+}

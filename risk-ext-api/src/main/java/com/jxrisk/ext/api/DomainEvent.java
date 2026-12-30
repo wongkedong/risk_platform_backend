@@ -46,4 +46,8 @@ public record DomainEvent(
     public static final String EVENT_SPECIFIC_ASSET_CHANGED = "SPECIFIC_ASSET_CHANGED";
     public static final String EVENT_FIVELEVEL_CHANGED = "FIVELEVEL_CHANGED";
     public static final String EVENT_THREELIST_CHANGED = "THREELIST_CHANGED";
+    public static final String EVENT_PERFORMANCE_CONFIG_CHANGED = "PERFORMANCE_CONFIG_CHANGED";
+    public static final String EVENT_REPORT_CHANGED = "REPORT_CHANGED";
+    public static final String EVENT_STRESSTEST_CONFIG_CHANGED = "STRESSTEST_CONFIG_CHANGED";
+    public static final String EVENT_STRESSTEST_COMPLETED = "STRESSTEST_COMPLETED";
 }

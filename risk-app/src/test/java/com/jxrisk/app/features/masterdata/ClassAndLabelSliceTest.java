@@ -48,7 +48,9 @@ import static org.mockito.Mockito.when;
         properties = {
                 "features.monitoring.enabled=false",
                 "features.fivelevel.enabled=false",
-                "features.threelist.enabled=false"
+                "features.threelist.enabled=false",
+                "features.performance.enabled=false",
+                "features.stresstest.enabled=false"
         })
 @Import(ClassAndLabelSliceTest.ClickHouseTestConfig.class)
 class ClassAndLabelSliceTest {

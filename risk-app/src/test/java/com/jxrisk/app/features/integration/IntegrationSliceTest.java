@@ -309,6 +309,7 @@ class IntegrationSliceTest {
         private JwtTokenProvider jwtTokenProvider;
 
         @Autowired
+        @Qualifier("requestMappingHandlerMapping")
         private RequestMappingHandlerMapping handlerMapping;
 
         @Test

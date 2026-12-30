@@ -1,0 +1,12 @@
+{
+  "columns": [
+    {"name": "TEST_ID", "category": "ID", "logicalType": "VARCHAR"},
+    {"name": "PORT_ID", "category": "ID", "logicalType": "VARCHAR"},
+    {"name": "BIZ_DATE", "category": "DATE", "logicalType": "DATE", "datePatterns": ["yyyy-MM-dd", "yyyyMMdd"]},
+    {"name": "NV_FALL_AMT_LIGHT", "category": "AMOUNT", "logicalType": "DECIMAL", "precision": 30, "scale": 8, "outputScale": 2},
+    {"name": "NET_VALUE_FALL_LIGHT", "category": "RATIO", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 6},
+    {"name": "PRESS_NV_LIGHT", "category": "NAV", "logicalType": "DECIMAL", "precision": 30, "scale": 8, "outputScale": 4},
+    {"name": "LIQUIDITY_COVERAGE_RATIO", "category": "RATIO", "logicalType": "DECIMAL", "precision": 30, "scale": 14, "outputScale": 6},
+    {"name": "LIQUIDITY_RISK_LEVEL", "category": "STRING", "logicalType": "VARCHAR"}
+  ]
+}
