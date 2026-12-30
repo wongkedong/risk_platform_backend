@@ -547,3 +547,13 @@ docker compose --env-file .env.full.example --profile redis config > /dev/null
 ```
 
 Docker 冒烟脚本 `deploy/docker/smoke-test.ps1` 已增量覆盖 Phase 4A 探测项：语义视图查询（`v_portfolio_kpi_overview`）、数据质量探针规则与巡检/最新结果、标品配置包导出与 Dry-Run 差分、窄表看板接口（监控概览 / 绩效排名 / 压测摘要）。
+
+## 13. Phase 4B 饱满演示数据与全系统重构收官
+
+Phase 4B 在不改动后端 REST API 契约、Flyway 基线与 `phase3-suite` 对账基准的前提下，新增两份幂等演示种子脚本，为前端双主题驾驶舱与 17 个业务页提供真实生产观感的沙箱数据：
+
+- **`deploy/docker/initdb/mysql/07_phase4b_rich_demo_seed_mysql.sql`**：全部使用 `INSERT IGNORE` 与固定演示主键，不覆盖 Phase 1～4A 既有种子；新增 10 个演示监控指标（`IND_P4B_001`～`IND_P4B_010`）及阈值参数、固定值映射、组合监控点绑定与产品包、特定资产类型、整改主单/明细、提醒事件、监控日志、压测情景/模板（`ST_DEMO_RICH_*`）/流动性系数与压测任务历史。
+- **`deploy/docker/initdb/clickhouse/07_phase4b_rich_demo_seed_clickhouse.sql`**：在 `dwd_ptl_info` 写入 **20 个演示组合**（`P4B_PTL_*`，覆盖固收/混合/权益/现金/量化/FOF/可转债/指数增强/宏观对冲等策略）、`dwd_ast_info` **30+ 个演示标的**（`P4B_AST_*`）、**45 个连续交易日**（2026-12-03～2026-12-30，含 `DEMO_PTL_001` 早期日期补齐）的 `tag_ptl_perform_daily` / `tag_ptl_risk_daily` / `tag_ptl_fin_daily`、市场收益率曲线与报价、监控点值（正常/预警/审批/违规分布）、五级分类与历史、三单汇总/明细，以及带真实可读 `CALC_PROC` 公式的压测组合/资产/解释结果（`ST_DEMO_RICH_001`）；写入后自动触发 Phase 4A 物化视图 `ads_*` 聚合，既有对账夹具不受影响。
+- **演示与验收**：按 10.3 节重建 Docker 沙箱（`docker compose down -v && docker compose up -d --build`）后，initdb 自动加载两份 `07_phase4b` 种子；为保障全新数据卷首次初始化时压测/4B 种子可先于应用 Flyway 落库，补充 `deploy/docker/initdb/mysql/04_phase3d_mysql_delta.sql`（与 `V3_4_0__init_stresstest_tables.sql` 表结构一致，并将该迁移建表语句改为幂等 `IF NOT EXISTS`，不改变任何表/列定义）。执行 `pwsh -File deploy/docker/smoke-test.ps1`（仅安装 Windows PowerShell 5.1 时使用 `powershell.exe -ExecutionPolicy Bypass -File deploy\docker\smoke-test.ps1`）可完成 4 容器健康、认证/能力守卫、17 业务页只读接口、压测任务与 Phase 4A/4B 探测项全链路验收（实测 `42/42 passed, 0 failed`），登录门户 `http://localhost:8080`（`padmin / Admin@12345`）即可体验驾驶舱 45 天连续曲线、20+ 组合与双主题 17 业务页。
+- **重构收官状态**：Phase 1～4B 全部完成——后端 7 个垂直切片（主数据/集成/风险监控/五级分类/三单管理/绩效归因/压力测试）、ClickHouse 窄表与物化视图、资源舱壁隔离、声明式语义引擎、数据质量探针、配置包、Docker `lite`/`full` 双规格编排与 Phase 4B 饱满演示数据均已交付；前端双主题金融 Design System、统一通用件、驾驶舱与 17 个业务页交互精修完成，双主题 × 双分辨率 × 双规格验收记录见前端仓库 `docs/UI_VISUAL_QA_CHECKLIST.md`。整套新风险绩效平台重构正式收官。
+

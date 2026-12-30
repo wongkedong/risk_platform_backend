@@ -2,7 +2,7 @@
 -- Every table uses utf8mb4_0900_ai_ci, standard audit columns (created_by/created_at/updated_by/updated_at)
 -- and logical deletion (deleted). No legacy stt_*, tag_zjx*, st_ind_sub, scene_template* or scene_redeem_rate tables.
 
-CREATE TABLE st_scenario (
+CREATE TABLE IF NOT EXISTS st_scenario (
     id BIGINT NOT NULL AUTO_INCREMENT,
     scenario_code VARCHAR(64) NOT NULL,
     scenario_name VARCHAR(128) NOT NULL,
@@ -18,7 +18,7 @@ CREATE TABLE st_scenario (
     UNIQUE KEY uk_st_scenario_code (scenario_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='压测情景主表';
 
-CREATE TABLE st_template (
+CREATE TABLE IF NOT EXISTS st_template (
     id BIGINT NOT NULL AUTO_INCREMENT,
     template_code VARCHAR(64) NOT NULL,
     template_name VARCHAR(128) NOT NULL,
@@ -35,7 +35,7 @@ CREATE TABLE st_template (
     UNIQUE KEY uk_st_template_code (template_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='压测模板表';
 
-CREATE TABLE st_liquidity_coeff (
+CREATE TABLE IF NOT EXISTS st_liquidity_coeff (
     id BIGINT NOT NULL AUTO_INCREMENT,
     asset_class VARCHAR(64) NOT NULL,
     term_bucket VARCHAR(32) NOT NULL,
@@ -52,7 +52,7 @@ CREATE TABLE st_liquidity_coeff (
 
 CREATE INDEX idx_st_liquidity_coeff_class ON st_liquidity_coeff (asset_class, term_bucket, effective_date);
 
-CREATE TABLE st_task_run (
+CREATE TABLE IF NOT EXISTS st_task_run (
     id BIGINT NOT NULL AUTO_INCREMENT,
     task_id VARCHAR(64) NOT NULL,
     template_snapshot_json JSON NOT NULL,
@@ -75,7 +75,7 @@ CREATE TABLE st_task_run (
 
 CREATE INDEX idx_st_task_run_status ON st_task_run (status, biz_date);
 
-CREATE TABLE st_factor_calc_preset (
+CREATE TABLE IF NOT EXISTS st_factor_calc_preset (
     id BIGINT NOT NULL AUTO_INCREMENT,
     preset_code VARCHAR(64) NOT NULL,
     preset_name VARCHAR(128) NOT NULL,
